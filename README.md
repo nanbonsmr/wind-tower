@@ -3,14 +3,20 @@
 **Live simulator: https://nanbonsmr.github.io/wind-tower/**
 
 SIT Physics 1 project **"Design a Model Building to Withstand Wind."**
-The model is 36 cm tall with a 24 × 24 cm footprint (1:200 scale). It has four flared buttresses, X-bracing, a glass core and a swept crown.
+The model is 36 cm to the roof (43.7 cm with the spire) on a 24 × 24 cm footprint, at 1:200 scale. Its features:
+- four tapered, flared buttresses with accent fins, X-bracing and a crown halo ring
+- a glass core with floor slabs, mullions and a sky-garden band
+- a glass lobby with a canopy
+- a flared crown with a glass pyramid, a spire and an aviation beacon
+
+The simulator also has a landscaped plaza and a **Day/Night view**, where the windows, sky garden and fins light up.
 
 ```
 web/index.html                 interactive 3D wind simulator (physics + 3D + chart + trial log + STL/GLB download)
-blender/build_tower.py         Blender script: builds the model and exports STL/GLB
+blender/build_tower.py         Blender script: builds the simplified hand-build version (same buttress curve) and exports STL/GLB
 export/                        ready-made files
-  tower_full_design_50pct_mm.stl     <- print this one (180 mm tall)
-  tower_full_design_100pct_mm.stl    full size 360 mm
+  tower_full_design_50pct_mm.stl     <- print this one (about 220 mm tall with the spire)
+  tower_full_design_100pct_mm.stl    full size (360 mm to the roof, 437 mm with the spire)
   tower_no_bracing_*.stl, tower_core_only_*.stl   comparison models
   tower_full_design.glb              open in Blender (File > Import > glTF)
 docs/build_guide.md            materials, cut list, assembly, printing settings
@@ -37,7 +43,7 @@ What you can do there:
 - Record trials and export a CSV. Download an STL at any scale or a GLB of the current design.
 
 ## 2. Open it in Blender
-- **Quick way:** File → Import → glTF 2.0 → `export/tower_full_design.glb`.
+- **Quick way (full detailed design):** File → Import → glTF 2.0 → `export/tower_full_design.glb`.
 - **Editable way:** Scripting workspace → open `blender/build_tower.py` → change the parameters at the top → Run Script. It rebuilds the tower in named collections (1 unit = 1 cm) and writes new STL/GLB files to `export/`.
 
 ## 3. 3D-print it
@@ -58,8 +64,8 @@ node tools/make_templates.mjs
 ## Predicted results (300 g model, C<sub>D</sub> 1.1, μ 0.4)
 | Config | Wind 0° | Wind 45° |
 |---|---|---|
-| Full design | slides at 5.7 m/s (would tip at 7.5) | slides at 5.2 m/s (tip 8.2) |
-| No bracing | slides at 5.8 m/s (tip 7.6) | slides at 5.4 m/s (tip 8.4) |
-| Core only | **tips at 6.0 m/s** | fails at 6.2 m/s |
+| Full design | slides at 5.7 m/s (would tip at 7.5) | slides at 5.1 m/s (tip 8.0) |
+| No bracing | slides at 5.8 m/s (tip 7.6) | slides at 5.2 m/s (tip 8.1) |
+| Core only | **tips at 5.9 m/s** | tips at 6.0 m/s |
 
-Main insight: the buttresses help mostly by **more than doubling the lever arm** (12 cm vs 5.1 cm). They lower the centre of pressure only slightly (17.2 cm vs 18.1 cm). Because the full design is so hard to tip, **sliding** becomes its weak point, so add rubber pads or a sliding stop.
+Main insight: the buttresses help mostly by **more than doubling the lever arm** (12 cm vs 5.1 cm). They lower the centre of pressure only slightly (17.1 cm vs 18.6 cm). Because the full design is so hard to tip, **sliding** becomes its weak point, so add rubber pads or a sliding stop.

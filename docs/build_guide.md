@@ -55,8 +55,8 @@ The distance from the core corner to the buttress at each height is in `docs/but
 
 | File | Use |
 |---|---|
-| `export/tower_full_design_50pct_mm.stl` | **Recommended.** 180 mm tall, 120 × 120 mm base — fits most printers |
-| `export/tower_full_design_100pct_mm.stl` | full 360 mm size (needs a large printer or must be split) |
+| `export/tower_full_design_50pct_mm.stl` | **Recommended.** about 220 mm tall with the spire (180 mm to the roof), 120 × 120 mm base — fits most printers |
+| `export/tower_full_design_100pct_mm.stl` | full size: 360 mm to the roof, 437 mm with the spire (needs a large printer or must be split) |
 | `export/tower_no_bracing_*.stl`, `tower_core_only_*.stl` | the comparison models |
 | `export/tower_full_design.glb` | open in Blender / any 3D viewer |
 
@@ -66,7 +66,7 @@ Slicer settings (Cura / PrusaSlicer, PLA):
 - Brim 5 mm to stop the thin foundation frame from warping.
 - **Weigh the print** and enter the mass into the simulator. A 50 % print will typically be 60–120 g depending on infill.
 
-> If you print at 50 %, every length halves. Area goes down 4× and mass roughly 8×, so the model tips at a **different wind speed** than the 36 cm model. Set Height 18 cm / Base 12 cm / Core 4.5 cm in the simulator, or use the scaling formula in the report.
+> If you print at 50 %, every length halves. Area goes down 4× and mass roughly 8×, so the model tips at a **different wind speed** than the 36 cm model. Set Height 18 cm / Base 12 cm / Core 4.5 cm in the simulator (the spire stays full size there, so untick it for this comparison), or use the scaling formula in the report.
 
 ---
 

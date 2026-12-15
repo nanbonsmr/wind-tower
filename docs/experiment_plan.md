@@ -7,7 +7,7 @@
 | # | Hypothesis | Prediction you can test |
 |---|---|---|
 | H1 | **Base width dominates.** Stability comes mainly from the lever arm L (centre → leeward edge). | Core-only model fails at a much lower wind speed than the full design, even though it has less area. |
-| H2 | **Shape dominates.** The tapered tower lowers the centre of pressure h<sub>cp</sub>, so the overturning torque is smaller. | Measured h<sub>cp</sub> is clearly below H/2 = 18 cm. *(Simulator: 17.2 cm, only ~5 % lower — this hypothesis is expected to be weak.)* |
+| H2 | **Shape dominates.** The tapered tower lowers the centre of pressure h<sub>cp</sub>, so the overturning torque is smaller. | Measured h<sub>cp</sub> is clearly below H/2 = 18 cm. *(Simulator: 17.1 cm, only ~5 % lower — this hypothesis is expected to be weak.)* |
 | H3 | **Bracing matters for stiffness, not for overturning.** | With/without bracing gives about the same tipping speed, but the unbraced model sways/twists more. |
 | H4 | **Corner wind (45°) is different from face-on wind (0°).** | At 45° the area is larger (more drag) but the lever arm is also larger (√2 × L) — tipping speed rises, sliding speed falls. |
 | H5 | **Drag grows with v².** | F<sub>D</sub> vs v² is a straight line through the origin. |
@@ -54,12 +54,12 @@ Fan (with several speed settings), anemometer or a phone anemometer app, balance
 ## 7. Predictions from the simulator (300 g, C<sub>D</sub> = 1.1, μ = 0.4)
 | Config | Dir | Frontal area A (cm²) | h<sub>cp</sub> (cm) | L (cm) | v<sub>slide</sub> (m/s) | v<sub>tip</sub> (m/s) | Fails first by |
 |---|---|---|---|---|---|---|---|
-| Full design | 0° | 548 | 17.2 | 12.0 | 5.70 | 7.54 | sliding |
-| Full design | 45° | 658 | 17.1 | 17.0 | 5.21 | 8.20 | sliding |
-| No bracing | 0° | 529 | 17.4 | 12.0 | 5.81 | 7.62 | sliding |
-| No bracing | 45° | 623 | 17.3 | 17.0 | 5.35 | 8.37 | sliding |
-| Core only | 0° | 342 | 18.1 | 5.1 | 7.22 | **6.05** | **tipping** |
-| Core only | 45° | 471 | 18.1 | 7.2 | 6.15 | 6.15 | either |
+| Full design | 0° | 556 | 17.1 | 12.0 | 5.67 | 7.50 | sliding |
+| Full design | 45° | 686 | 17.3 | 17.0 | 5.10 | 7.99 | sliding |
+| No bracing | 0° | 537 | 17.4 | 12.0 | 5.76 | 7.57 | sliding |
+| No bracing | 45° | 655 | 17.5 | 17.0 | 5.22 | 8.13 | sliding |
+| Core only | 0° | 352 | 18.6 | 5.1 | 7.12 | **5.89** | **tipping** |
+| Core only | 45° | 489 | 18.5 | 7.2 | 6.04 | **5.96** | **tipping** |
 
 > These use the same 300 g for every configuration so they can be compared. **Enter each model's real mass** in the simulator before comparing with your measurements; a core-only model is lighter, so it will tip even earlier.
 

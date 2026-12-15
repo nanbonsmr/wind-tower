@@ -108,11 +108,12 @@
     </div>
     <div class="spacer"></div>
     <span id="msg" role="status"></span>
+    <button id="btnNight">Night view</button>
     <button id="btnReset">Reset fall</button>
     <select id="stlScale" aria-label="Print scale">
-      <option value="50" selected>50% (180 mm tall)</option>
-      <option value="100">100% (360 mm tall)</option>
-      <option value="25">25% (90 mm tall)</option>
+      <option value="50" selected>50% (≈220 mm with spire)</option>
+      <option value="100">100% (≈440 mm with spire)</option>
+      <option value="25">25% (≈110 mm with spire)</option>
     </select>
     <button id="btnSTL">Download STL (print)</button>
     <button id="btnGLB">Download GLB (Blender)</button>
@@ -148,6 +149,7 @@
       <label class="toggle"><input type="checkbox" id="tButtress" checked> Flared buttresses + foundation pads</label>
       <label class="toggle"><input type="checkbox" id="tBracing" checked> X-bracing (buttress ↔ core)</label>
       <label class="toggle"><input type="checkbox" id="tCoreBracing" checked> X-bracing on core faces</label>
+      <label class="toggle"><input type="checkbox" id="tSpire" checked> Spire and aviation beacon</label>
       <div class="presets">
         <button id="pFull">Full design</button>
         <button id="pNoBrace">No bracing</button>
@@ -196,18 +198,23 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // === TOWER GEOMETRY START ===
 // Procedural model of the "Aerodynamic Buttressed Tower". Units: centimetres, Y is up.
 // Front face (entrance) faces +Z. Shared with tools/export_models.mjs, so it uses only the THREE argument.
 function buildTower(THREE, opts) {
   const p = Object.assign({
-    height: 36,        // total height (cm)
+    height: 36,        // roof height (cm), top of the crown horns
     base: 24,          // square footprint width (cm)
     coreWidth: 9,      // central glass core width (cm)
     flare: 2.2,        // buttress flare exponent (higher = flare concentrated near the ground)
     braceLevels: 4,    // number of X-brace panels between buttress and core
-    buttresses: true, bracing: true, coreBracing: true,
+    buttresses: true, bracing: true, coreBracing: true, spire: true,
     foundationH: 1.2, padSize: 5,
   }, opts || {});
   const H = p.height, B = p.base, c = p.coreWidth, f = p.foundationH, pad = p.padSize;
@@ -225,12 +232,16 @@ function buildTower(THREE, opts) {
     return r;
   };
 
+  const M = (o) => new THREE.MeshStandardMaterial(o);
   const mats = {
-    concrete: new THREE.MeshStandardMaterial({ name: 'Concrete', color: 0xf1efe9, roughness: 0.75 }),
-    glass: new THREE.MeshStandardMaterial({ name: 'Glass', color: 0x3f7fc4, roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.88 }),
-    frame: new THREE.MeshStandardMaterial({ name: 'Steel', color: 0xd9dee5, roughness: 0.45, metalness: 0.2 }),
-    foundation: new THREE.MeshStandardMaterial({ name: 'Foundation', color: 0x9aa0a6, roughness: 0.9 }),
-    door: new THREE.MeshStandardMaterial({ name: 'DarkGlass', color: 0x1b2a3a, roughness: 0.25, metalness: 0.3 }),
+    concrete: M({ name: 'Concrete', color: 0xf3f1ec, roughness: 0.5, metalness: 0.0 }),
+    glass: M({ name: 'Glass', color: 0x3d7cc4, roughness: 0.05, metalness: 0.8, emissive: 0xffc46b, emissiveIntensity: 0 }),
+    garden: M({ name: 'SkyGarden', color: 0x4fae84, roughness: 0.1, metalness: 0.55, emissive: 0x8affc4, emissiveIntensity: 0 }),
+    frame: M({ name: 'Steel', color: 0xc8d0da, roughness: 0.28, metalness: 0.85 }),
+    rib: M({ name: 'Rib', color: 0x27313d, roughness: 0.3, metalness: 0.7, emissive: 0x5fd4ff, emissiveIntensity: 0 }),
+    foundation: M({ name: 'Foundation', color: 0x8d939a, roughness: 0.85 }),
+    door: M({ name: 'DarkGlass', color: 0x14202c, roughness: 0.08, metalness: 0.7, emissive: 0xffd9a0, emissiveIntensity: 0 }),
+    beacon: M({ name: 'Beacon', color: 0xff3b30, emissive: 0xff3b30, emissiveIntensity: 1.5 }),
   };
   const group = new THREE.Group();
   group.name = 'AerodynamicButtressedTower';
@@ -240,19 +251,25 @@ function buildTower(THREE, opts) {
   const box = (w, h, d, x, y, z, mat, name, part) => {
     const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return add(g, mat, name, part);
   };
+  const cyl = (rt, rb, h, seg, x, y, z, mat, name, part, rotY = 0) => {
+    const g = new THREE.CylinderGeometry(rt, rb, h, seg); if (rotY) g.rotateY(rotY); g.translate(x, y, z); return add(g, mat, name, part);
+  };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
   // Closed rectangular tube swept along a polyline (watertight, outward normals).
+  // w and t may be numbers or functions of u (0 at the first point, 1 at the last) for tapering.
   function sweepRect(points, w, t, sideHint) {
-    const up = V(0, 1, 0), rings = [], pos = [];
+    const Wf = typeof w === 'function' ? w : () => w, Tf = typeof t === 'function' ? t : () => t;
+    const up = V(0, 1, 0), rings = [], pos = [], last = points.length - 1;
     for (let i = 0; i < points.length; i++) {
-      const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
+      const a = points[Math.max(0, i - 1)], b = points[Math.min(last, i + 1)];
       const T = b.clone().sub(a).normalize();
       const s = sideHint ? sideHint.clone() : new THREE.Vector3().crossVectors(T, up);
       if (s.lengthSq() < 1e-8) s.set(1, 0, 0);
       s.sub(T.clone().multiplyScalar(s.dot(T))).normalize();
       const n = new THREE.Vector3().crossVectors(s, T).normalize();
-      const P = points[i], sw = s.clone().multiplyScalar(w / 2), nt = n.clone().multiplyScalar(t / 2);
+      const u = last ? i / last : 0;
+      const P = points[i], sw = s.clone().multiplyScalar(Wf(u) / 2), nt = n.clone().multiplyScalar(Tf(u) / 2);
       rings.push([P.clone().add(sw).add(nt), P.clone().sub(sw).add(nt), P.clone().sub(sw).sub(nt), P.clone().add(sw).sub(nt)]);
     }
     const tri = (A, B, C) => pos.push(A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z);
@@ -271,11 +288,15 @@ function buildTower(THREE, opts) {
 
   const diagonals = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
   const diagNames = ['NE', 'NW', 'SW', 'SE'];
+  const faces = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
   // ---------- Foundation ----------
   if (p.buttresses) {
     const o = B / 2 - pad / 2;
-    diagonals.forEach(([sx, sz], i) => box(pad, f, pad, sx * o, f / 2, sz * o, mats.foundation, 'Foundation_Pad_' + diagNames[i], 'foundation'));
+    diagonals.forEach(([sx, sz], i) => {
+      box(pad, f, pad, sx * o, f / 2, sz * o, mats.foundation, 'Foundation_Pad_' + diagNames[i], 'foundation');
+      box(pad - 1.2, 0.3, pad - 1.2, sx * o, f + 0.15, sz * o, mats.concrete, 'Pad_Cap_' + diagNames[i], 'foundation');
+    });
     const len = B - 2 * pad + 0.8;
     box(len, 0.8, 1.2, 0, 0.4, o, mats.foundation, 'Base_Frame_S', 'foundation');
     box(len, 0.8, 1.2, 0, 0.4, -o, mats.foundation, 'Base_Frame_N', 'foundation');
@@ -289,68 +310,99 @@ function buildTower(THREE, opts) {
   }
   box(c + 1.2, f, c + 1.2, 0, f / 2, 0, mats.foundation, 'Core_Footing', 'foundation');
 
-  // ---------- Glass core ----------
+  // ---------- Glass core: curtain wall, corner columns, floor slabs, mullions ----------
   const coreH = coreTop - f;
-  box(c - 0.2, coreH, c - 0.2, 0, f + coreH / 2, 0, mats.glass, 'Core_Glass', 'core');
-  for (const [sx, sz] of diagonals) box(0.9, coreH, 0.9, sx * (c / 2 - 0.4), f + coreH / 2, sz * (c / 2 - 0.4), mats.concrete, 'Core_Column', 'core');
-  for (let y = f + 3; y < coreTop - 0.5; y += 3) box(c + 0.3, 0.35, c + 0.3, 0, y, 0, mats.frame, 'Floor_Band', 'core');
-  for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    for (const off of [-c / 6, c / 6]) {
-      const x = nx !== 0 ? nx * (c / 2 - 0.05) : off, z = nz !== 0 ? nz * (c / 2 - 0.05) : off;
-      box(nx !== 0 ? 0.3 : 0.3, coreH, nz !== 0 ? 0.3 : 0.3, x, f + coreH / 2, z, mats.frame, 'Mullion', 'core');
-    }
+  box(c - 0.4, coreH, c - 0.4, 0, f + coreH / 2, 0, mats.glass, 'Core_Glass', 'core');
+  for (const [sx, sz] of diagonals) box(1.0, coreH, 1.0, sx * (c / 2 - 0.45), f + coreH / 2, sz * (c / 2 - 0.45), mats.concrete, 'Core_Column', 'core');
+  const floorStep = 2.4;
+  const ySG = f + Math.round((0.6 * H - f) / floorStep) * floorStep;     // sky-garden level
+  for (let y = f + 3 * floorStep; y < coreTop - 0.6; y += floorStep) {
+    if (Math.abs(y - ySG) < 0.01 || Math.abs(y - ySG - floorStep) < 0.01) continue;
+    box(c + 0.4, 0.26, c + 0.4, 0, y, 0, mats.concrete, 'Floor_Slab', 'core');
   }
+  for (const [nx, nz] of faces) for (const off of [-c / 4, 0, c / 4]) {
+    const x = nx ? nx * (c / 2 - 0.1) : off, z = nz ? nz * (c / 2 - 0.1) : off;
+    box(nx ? 0.35 : 0.2, coreH, nz ? 0.35 : 0.2, x, f + coreH / 2, z, mats.frame, 'Mullion', 'core');
+  }
+  // sky garden: a recessed green-glass band with thick slabs above and below
+  box(c + 0.2, floorStep - 0.2, c + 0.2, 0, ySG + floorStep / 2, 0, mats.garden, 'Sky_Garden', 'core');
+  box(c + 1.4, 0.4, c + 1.4, 0, ySG, 0, mats.concrete, 'Sky_Garden_Slab_Low', 'core');
+  box(c + 1.4, 0.4, c + 1.4, 0, ySG + floorStep, 0, mats.concrete, 'Sky_Garden_Slab_High', 'core');
 
-  // ---------- Crown (aerodynamic roofline) + skylight ----------
+  // ---------- Double-height glass lobby with a canopy (front, +Z) ----------
+  const lobbyTop = f + 2 * floorStep;
+  box(c + 0.4, 0.4, c + 0.4, 0, lobbyTop, 0, mats.concrete, 'Lobby_Transfer_Slab', 'entrance');
+  box(3.2, 3.8, 0.4, 0, f + 1.9, c / 2 - 0.05, mats.door, 'Lobby_Doors', 'entrance');
+  box(6.2, 0.3, 3.0, 0, lobbyTop - 0.4, c / 2 + 1.3, mats.concrete, 'Lobby_Canopy', 'entrance');
+  for (const x of [-2.7, 2.7]) cyl(0.3, 0.3, lobbyTop - 0.4 - f, 12, x, f + (lobbyTop - 0.4 - f) / 2, c / 2 + 2.5, mats.frame, 'Canopy_Column', 'entrance');
+
+  // ---------- Crown: flared roof, glass pyramid, spire + aviation beacon ----------
   const crown = new THREE.CylinderGeometry((c / 2 + 2.2) * S2, (c / 2) * S2, 2.4, 4, 1, false);
   crown.rotateY(Math.PI / 4); crown.translate(0, coreTop + 1.2, 0);
   add(crown, mats.concrete, 'Crown', 'crown');
-  box(c - 0.6, 0.3, c - 0.6, 0, coreTop + 2.55, 0, mats.glass, 'Skylight_Glass', 'crown');
-  box(c - 0.2, 0.45, 0.5, 0, coreTop + 2.6, 0, mats.frame, 'Skylight_Bar_X', 'crown');
-  box(0.5, 0.45, c - 0.2, 0, coreTop + 2.6, 0, mats.frame, 'Skylight_Bar_Z', 'crown');
+  box(c + 3.6, 0.35, c + 3.6, 0, coreTop + 2.4, 0, mats.frame, 'Crown_Parapet', 'crown');
+  const pyrTop = coreTop + 2.4 + 2.2;
+  cyl(0, (c / 2 - 0.2) * S2, 2.2, 4, 0, coreTop + 2.4 + 1.1, 0, mats.glass, 'Crown_Glass_Pyramid', 'crown', Math.PI / 4);
+  let top = pyrTop;
+  if (p.spire) {
+    cyl(0.55, 0.8, 1.0, 16, 0, pyrTop - 0.3, 0, mats.frame, 'Spire_Collar', 'crown');
+    cyl(0.08, 0.35, 6.0, 12, 0, pyrTop + 2.7, 0, mats.frame, 'Spire', 'crown');
+    const s = new THREE.SphereGeometry(0.3, 16, 12); s.translate(0, pyrTop + 5.8, 0);
+    add(s, mats.beacon, 'Aviation_Beacon', 'crown');
+    top = pyrTop + 6.1;
+  }
 
-  // ---------- Entrance (front, +Z) ----------
-  box(3, 3.6, 0.4, 0, f + 1.8, c / 2 + 0.1, mats.door, 'Entrance_Doors', 'entrance');
-  box(4.6, 0.4, 2.0, 0, f + 3.9, c / 2 + 0.9, mats.concrete, 'Entrance_Canopy', 'entrance');
-
-  // ---------- Flared buttresses ----------
+  // ---------- Flared, tapered buttresses with accent fins ----------
   if (p.buttresses) {
+    const N = 64, y0 = f - 0.4, y1 = H - 0.5;
+    const wOf = (u) => 2.6 - 1.3 * u, tOf = (u) => 1.9 - 0.7 * u;
+    const nL = Math.max(1, p.braceLevels), ya = f + 2.5, yb = coreTop - 5;
+    const levels = [];
+    for (let k = 0; k <= nL; k++) levels.push(ya + (yb - ya) * k / nL);
+    levels.push(coreTop - 0.8);
+    const tips = [];
     diagonals.forEach(([sx, sz], i) => {
       const d = V(sx, 0, sz).normalize(), side = V(-d.z, 0, d.x);
-      const pts = [], N = 56, y0 = f - 0.4, y1 = H - 0.5;
-      for (let j = 0; j <= N; j++) { const y = y0 + (y1 - y0) * j / N; pts.push(d.clone().multiplyScalar(rOuter(y)).setY(y)); }
-      add(sweepRect(pts, 2.0, 1.6, side), mats.concrete, 'Buttress_' + diagNames[i], 'buttress');
+      const pts = [], fin = [];
+      for (let j = 0; j <= N; j++) {
+        const u = j / N, y = y0 + (y1 - y0) * u, r = rOuter(y);
+        pts.push(d.clone().multiplyScalar(r).setY(y));
+        fin.push(d.clone().multiplyScalar(r + tOf(u) / 2).setY(y));
+      }
+      add(sweepRect(pts, wOf, tOf, side), mats.concrete, 'Buttress_' + diagNames[i], 'buttress');
+      add(sweepRect(fin.slice(2, -1), 0.45, 0.5, side), mats.rib, 'Buttress_Fin_' + diagNames[i], 'buttress');
 
       // horizontal ties between core corner and buttress (part of the buttress system)
-      const levels = [], nL = Math.max(1, p.braceLevels), ya = f + 2.5, yb = coreTop - 5;
-      for (let k = 0; k <= nL; k++) levels.push(ya + (yb - ya) * k / nL);
-      levels.push(coreTop - 0.8);
       const inner = (y) => d.clone().multiplyScalar(rc - 0.4).setY(y);
       const outer = (y) => d.clone().multiplyScalar(rOuter(y)).setY(y);
       levels.forEach((y, k) => add(sweepRect([inner(y), outer(y)], 0.7, 0.7, side), mats.frame, `Tie_${diagNames[i]}_${k}`, 'buttress'));
       if (p.bracing) {
         for (let k = 0; k < nL; k++) {
           const yA = levels[k], yB = levels[k + 1];
-          add(sweepRect([inner(yA), outer(yB)], 0.6, 0.6, side), mats.frame, `XBrace_${diagNames[i]}_${k}a`, 'bracing');
-          add(sweepRect([outer(yA), inner(yB)], 0.6, 0.6, side), mats.frame, `XBrace_${diagNames[i]}_${k}b`, 'bracing');
+          add(sweepRect([inner(yA), outer(yB)], 0.55, 0.55, side), mats.frame, `XBrace_${diagNames[i]}_${k}a`, 'bracing');
+          add(sweepRect([outer(yA), inner(yB)], 0.55, 0.55, side), mats.frame, `XBrace_${diagNames[i]}_${k}b`, 'bracing');
         }
       }
+      const yh = H - 1.4;
+      tips.push(d.clone().multiplyScalar(rOuter(yh)).setY(yh));
     });
+    // halo ring tying the four crown horns together
+    for (let i = 0; i < 4; i++) add(sweepRect([tips[i], tips[(i + 1) % 4]], 0.5, 0.5, V(0, 1, 0)), mats.frame, 'Crown_Halo', 'buttress');
   }
 
   // ---------- X-bracing on the core faces ----------
   if (p.coreBracing) {
-    const yA = H * 0.38, yB = H * 0.68, e = c / 2 - 0.6, o = c / 2 + 0.2;
-    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const yA = H * 0.36, yB = ySG - 0.4, e = c / 2 - 0.6, o = c / 2 + 0.25;
+    for (const [nx, nz] of faces) {
       const n = V(nx, 0, nz), t = V(-nz, 0, nx);
       const P = (u, y) => n.clone().multiplyScalar(o).add(t.clone().multiplyScalar(u)).setY(y);
-      add(sweepRect([P(-e, yA), P(e, yB)], 0.5, 0.6, n), mats.frame, 'Core_XBrace', 'coreBracing');
-      add(sweepRect([P(e, yA), P(-e, yB)], 0.5, 0.6, n), mats.frame, 'Core_XBrace', 'coreBracing');
+      add(sweepRect([P(-e, yA), P(e, yB)], 0.4, 0.5, n), mats.frame, 'Core_XBrace', 'coreBracing');
+      add(sweepRect([P(e, yA), P(-e, yB)], 0.4, 0.5, n), mats.frame, 'Core_XBrace', 'coreBracing');
     }
   }
 
   group.userData.meta = {
-    height: H + 0.6,
+    height: top,
     footprintHalf: p.buttresses ? B / 2 : (c + 1.2) / 2,
     params: p,
   };
@@ -362,7 +414,7 @@ function buildTower(THREE, opts) {
 const state = {
   wind: 3, dir: 0, mass: 300, ballast: 0, cd: 1.1, mu: 0.4, anchored: false,
   height: 36, base: 24, coreWidth: 9, flare: 2.2, braceLevels: 4,
-  buttresses: true, bracing: true, coreBracing: true,
+  buttresses: true, bracing: true, coreBracing: true, spire: true, night: false,
 };
 const RHO = 1.2, G = 9.81;
 
@@ -372,27 +424,113 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDraw
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0f1419);
-scene.fog = new THREE.Fog(0x0f1419, 160, 320);
-const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 1000);
-camera.position.set(88, 40, 62);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+
+// gradient skies (day / night)
+function skyTexture(stops) {
+  const cv = document.createElement('canvas'); cv.width = 4; cv.height = 512;
+  const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 512);
+  stops.forEach(([o, c]) => gr.addColorStop(o, c));
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 512);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const skyDay = skyTexture([[0, '#3f7fcf'], [0.55, '#9cc4ec'], [1, '#e8f0f7']]);
+const skyNight = skyTexture([[0, '#03060f'], [0.55, '#0e1a33'], [1, '#243352']]);
+scene.background = skyDay;
+scene.fog = new THREE.Fog(0xdbe7f3, 180, 420);
+
+const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 1000);
+camera.position.set(64, 34, 58);
 const controls = new OrbitControls(camera, canvas);
-controls.target.set(0, 14, 12);
+controls.target.set(0, 18, 6);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.495;
 
-scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x2a2a2a, 1.4));
-const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-sun.position.set(40, 80, 50);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x6d725f, 1.1);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+sun.position.set(45, 85, 40);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
 Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 250 });
 scene.add(sun);
 
-const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 64), new THREE.MeshStandardMaterial({ color: 0x1b2128, roughness: 1 }));
+// ---- landscaped plaza (decoration only: not part of the physics or the exports)
+function pavingTexture() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#d8d3ca'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const v = 200 + Math.floor(Math.random() * 18);
+    g.fillStyle = `rgb(${v + 14},${v + 9},${v})`; g.fillRect(i * 64 + 2, j * 64 + 2, 60, 60);
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(15, 15); t.anisotropy = 8; return t;   // 1 tile = 5 cm
+}
+const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 64), new THREE.MeshStandardMaterial({ color: 0x7c9a62, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-const grid = new THREE.GridHelper(200, 40, 0x3a4350, 0x262d35); grid.position.y = 0.02; scene.add(grid);
+const plaza = new THREE.Mesh(new THREE.CircleGeometry(75, 96), new THREE.MeshStandardMaterial({ map: pavingTexture(), color: 0x9d968b, roughness: 1, envMapIntensity: 0.3 }));
+plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.03; plaza.receiveShadow = true; scene.add(plaza);
+const ringPath = new THREE.Mesh(new THREE.RingGeometry(20, 22, 96), new THREE.MeshStandardMaterial({ color: 0x8f877b, roughness: 0.9, envMapIntensity: 0.3 }));
+ringPath.rotation.x = -Math.PI / 2; ringPath.position.y = 0.05; ringPath.receiveShadow = true; scene.add(ringPath);
+
+const decor = new THREE.Group(); scene.add(decor);
+const lampMats = [];
+{
+  const trunk = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.9 });
+  const leaves = [0x3f7d3a, 0x4f8f45, 0x5a9a4c].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, flatShading: true }));
+  const planter = new THREE.MeshStandardMaterial({ color: 0xe9e5dd, roughness: 0.7 });
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + 0.11, r = 27 + (i % 2) * 4;
+    const t = new THREE.Group(); t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    const s = 0.8 + ((i * 37) % 10) / 20;
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.4, 0.8, 16), planter); pl.position.y = 0.4; t.add(pl);
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 3.2 * s, 8), trunk); tr.position.y = 1.6 * s + 0.6; t.add(tr);
+    const c1 = new THREE.Mesh(new THREE.IcosahedronGeometry(2.1 * s, 0), leaves[i % 3]); c1.position.y = 4.2 * s; t.add(c1);
+    const c2 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5 * s, 0), leaves[(i + 1) % 3]); c2.position.set(0.6, 5.6 * s, 0.3); t.add(c2);
+    decor.add(t);
+  }
+  const pole = new THREE.MeshStandardMaterial({ color: 0x2c333b, roughness: 0.4, metalness: 0.7 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8, r = 21;
+    const l = new THREE.Group(); l.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 5, 8), pole); p.position.y = 2.5; l.add(p);
+    const m = new THREE.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffd58a, emissiveIntensity: 0 }); lampMats.push(m);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), m); b.position.y = 5.2; l.add(b);
+    decor.add(l);
+  }
+  decor.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+}
+
+// post-processing: bloom makes the lit windows and fins glow at night
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.45, 0.6);
+bloom.enabled = false;
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+function applyTheme() {
+  const n = state.night;
+  scene.background = n ? skyNight : skyDay;
+  scene.fog.color.set(n ? 0x0c1428 : 0xdbe7f3);
+  hemi.intensity = n ? 0.22 : 1.1; hemi.color.set(n ? 0x7086c0 : 0xffffff); hemi.groundColor.set(n ? 0x0d1014 : 0x6d725f);
+  sun.intensity = n ? 0.35 : 2.6; sun.color.set(n ? 0x9fb7ff : 0xfff1dc);
+  scene.environmentIntensity = n ? 0.3 : 1.0;
+  bloom.enabled = n;
+  lampMats.forEach(m => { m.emissiveIntensity = n ? 3 : 0; });
+  pMat.color.set(n ? 0x9fd0ff : 0x2f6fbf);
+  if (tower) tower.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material, glow = { Glass: 0.55, SkyGarden: 1.0, Rib: 1.1, DarkGlass: 1.2 }[m.name];
+    if (glow !== undefined) m.emissiveIntensity = n ? glow : 0;
+  });
+  document.getElementById('btnNight').textContent = n ? 'Day view' : 'Night view';
+}
 
 // fan
 const fan = new THREE.Group();
@@ -477,9 +615,11 @@ function rebuild() {
   tower = buildTower(THREE, {
     height: state.height, base: state.base, coreWidth: state.coreWidth, flare: state.flare,
     braceLevels: state.braceLevels, buttresses: state.buttresses, bracing: state.bracing, coreBracing: state.coreBracing,
+    spire: state.spire,
   });
   tower.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.layers.enable(1); } });
   holder.add(tower);
+  applyTheme();
   resetFall();
   measureSilhouette();
   update();
@@ -617,6 +757,7 @@ function resize() {
   const el = document.getElementById('viewport');
   const w = el.clientWidth, h = el.clientHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
 }
 addEventListener('resize', () => { resize(); drawChart(); });
 
@@ -630,7 +771,9 @@ function loop() {
     slide = Math.min(30, slide + dt * (state.wind - R.vSlide + 0.5) * 6); applyPose();
   }
   controls.update();
-  renderer.render(scene, camera);
+  const beacon = tower && tower.getObjectByName('Aviation_Beacon');
+  if (beacon) beacon.material.emissiveIntensity = state.night ? (Math.sin(t * 4) > 0.3 ? 6 : 0.4) : 1.5;
+  composer.render();
   requestAnimationFrame(loop);
 }
 
@@ -678,7 +821,8 @@ for (const [cid, list] of Object.entries(sliders)) {
 }
 function setVal(key, v) { state[key] = v; const o = outputs[key]; if (o) { o.inp.value = v; o.out.textContent = v + ' ' + o.unit; } }
 document.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => { setVal('dir', +b.dataset.dir); resetFall(); measureSilhouette(); update(); }));
-const tb = { tButtress: 'buttresses', tBracing: 'bracing', tCoreBracing: 'coreBracing' };
+const tb = { tButtress: 'buttresses', tBracing: 'bracing', tCoreBracing: 'coreBracing', tSpire: 'spire' };
+document.getElementById('btnNight').onclick = () => { state.night = !state.night; applyTheme(); };
 for (const [id, key] of Object.entries(tb)) document.getElementById(id).addEventListener('change', e => { state[key] = e.target.checked; rebuild(); });
 document.getElementById('anchored').addEventListener('change', e => { state.anchored = e.target.checked; update(); });
 const preset = (b, br, cb) => { Object.assign(state, { buttresses: b, bracing: br, coreBracing: cb });

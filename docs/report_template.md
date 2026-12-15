@@ -55,7 +55,7 @@ It slides when the drag exceeds static friction:
 
 It fails by **whichever speed is lower**. Comparing the two: sliding happens first when μ < L / h<sub>cp</sub>.
 
-For our design (face-on): A = 548 cm², h<sub>cp</sub> = 17.2 cm, L = 12.0 cm → L/h<sub>cp</sub> = 0.70. With μ ≈ 0.4 the model **slides first**.
+For our design (face-on): A = 556 cm², h<sub>cp</sub> = 17.1 cm, L = 12.0 cm → L/h<sub>cp</sub> = 0.70. With μ ≈ 0.4 the model **slides first**.
 
 h<sub>cp</sub> is the height of the centroid of the silhouette (the area the wind sees). For a rectangle it is H/2; for our tower the simulator measures it from the 3D silhouette.
 

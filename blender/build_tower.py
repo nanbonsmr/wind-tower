@@ -14,8 +14,10 @@ HOW TO USE
   Command line alternative:
         blender --background --python build_tower.py
 
-The geometry matches web/index.html (same formulas), so the simulator and the
-printed model describe the same building.
+This script builds the SIMPLIFIED hand-build version (same buttress curve, core,
+crown, ties and bracing as the physical foam-board model). For the full detailed
+design (tapered buttresses with fins, floor slabs, sky garden, lobby, glass
+pyramid, spire, crown halo) import export/tower_full_design.glb instead.
 """
 import math
 import os
