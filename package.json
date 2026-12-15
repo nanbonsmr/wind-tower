@@ -1,0 +1,13 @@
+{
+  "name": "aerodynamic-buttressed-tower",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SIT Physics 1 project: Design a Model Building to Withstand Wind",
+  "scripts": {
+    "export": "node tools/export_models.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  }
+}

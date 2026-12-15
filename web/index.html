@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aerodynamic Buttressed Tower — Wind Load Simulator</title>
+<meta name="claude:search" content="Interactive 3D wind-load simulator for a model tower with flared buttresses and X-bracing, built for a physics class project. Adjust wind speed and direction, mass, drag coefficient and friction, and watch the model slide or tip over while torques and critical wind speeds update. Includes a drag-force chart, a trial log with CSV export and a printable STL download.">
+<style>#msg{color:var(--text-secondary);font-size:12px;max-width:260px}select{background:var(--surface-3);color:var(--text-primary);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit}</style>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0f1419;
+    --surface-1: #191919;
+    --surface-2: #222830;
+    --surface-3: #2c333d;
+    --line: #343c47;
+    --grid: #2a2f36;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --accent: #338ced;
+    --series-1: #338ced;
+    --good: #0aac23;
+    --warning: #d28e05;
+    --critical: #eb6263;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text-primary);
+    font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { display: grid; grid-template-columns: 1fr 380px; grid-template-rows: auto 1fr; height: 100vh; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); background: var(--surface-1); }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .02em; }
+  header .sub { color: var(--text-secondary); font-size: 12px; }
+  header .spacer { flex: 1; }
+  button { background: var(--surface-3); color: var(--text-primary); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #viewport { position: relative; overflow: hidden; }
+  #c3d { width: 100%; height: 100%; display: block; }
+  #status { position: absolute; top: 14px; left: 14px; padding: 8px 14px; border-radius: 8px;
+    font-weight: 600; font-size: 15px; background: rgba(25,25,25,.85); border: 1px solid var(--line);
+    display: flex; align-items: center; gap: 8px; }
+  #status .icon { font-size: 16px; }
+  #status.good { border-color: var(--good); } #status.good .icon { color: var(--good); }
+  #status.warn { border-color: var(--warning); } #status.warn .icon { color: var(--warning); }
+  #status.bad { border-color: var(--critical); } #status.bad .icon { color: var(--critical); }
+  #hint { position: absolute; bottom: 12px; left: 14px; color: var(--text-secondary); font-size: 11px;
+    background: rgba(25,25,25,.7); padding: 4px 8px; border-radius: 6px; }
+  #readout { position: absolute; top: 14px; right: 14px; background: rgba(25,25,25,.85); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 12px; font-variant-numeric: tabular-nums; min-width: 190px; }
+  #readout div { display: flex; justify-content: space-between; gap: 12px; }
+  #readout span:first-child { color: var(--text-secondary); }
+  aside { overflow-y: auto; border-left: 1px solid var(--line); background: var(--surface-1); padding: 4px 14px 24px; }
+  section { border-bottom: 1px solid var(--line); padding: 10px 0 12px; }
+  section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-secondary);
+    margin: 0 0 8px; font-weight: 600; }
+  .ctl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin: 6px 0 8px; }
+  .ctl label { color: var(--text-primary); }
+  .ctl output { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .ctl input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+  .ctl .help { grid-column: 1 / -1; color: var(--text-secondary); font-size: 11px; }
+  .toggle { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+  .toggle input { accent-color: var(--accent); width: 15px; height: 15px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .presets button { padding: 4px 8px; font-size: 12px; }
+  .results { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-variant-numeric: tabular-nums; }
+  .results .k { color: var(--text-secondary); }
+  .results .v { text-align: right; }
+  .results .big { font-size: 15px; font-weight: 600; }
+  .formula { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--text-secondary);
+    background: var(--surface-2); padding: 8px; border-radius: 6px; margin-top: 8px; line-height: 1.6; }
+  #chartWrap { position: relative; }
+  #chart { width: 100%; height: 210px; display: block; }
+  #tooltip { position: absolute; pointer-events: none; background: var(--surface-3); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 8px; font-size: 11.5px; display: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-secondary); font-size: 11.5px; margin-top: 4px; }
+  .legend i { display: inline-block; width: 16px; height: 0; vertical-align: middle; margin-right: 5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+  th { color: var(--text-secondary); font-weight: 500; }
+  td:first-child, th:first-child { text-align: left; }
+  .row-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .note { color: var(--text-secondary); font-size: 11px; margin-top: 6px; }
+  details summary { cursor: pointer; color: var(--text-secondary); margin-top: 6px; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div>
+      <h1>Aerodynamic Buttressed Tower — Wind Load Simulator</h1>
+      <div class="sub">SIT Physics 1 · Project: Design a Model Building to Withstand Wind · model units: cm</div>
+    </div>
+    <div class="spacer"></div>
+    <span id="msg" role="status"></span>
+    <button id="btnReset">Reset fall</button>
+    <select id="stlScale" aria-label="Print scale">
+      <option value="50" selected>50% (180 mm tall)</option>
+      <option value="100">100% (360 mm tall)</option>
+      <option value="25">25% (90 mm tall)</option>
+    </select>
+    <button id="btnSTL">Download STL (print)</button>
+    <button id="btnGLB">Download GLB (Blender)</button>
+  </header>
+
+  <main id="viewport">
+    <canvas id="c3d"></canvas>
+    <div id="status" class="good"><span class="icon">●</span><span id="statusText">STABLE</span></div>
+    <div id="readout"></div>
+    <div id="hint">Drag to rotate · scroll to zoom · right-drag to pan. Red arrow = wind force at the centre of pressure, green = weight.</div>
+  </main>
+
+  <aside>
+    <section>
+      <h2>Wind</h2>
+      <div id="windControls"></div>
+      <div class="presets">
+        <button data-dir="0">Face-on 0°</button>
+        <button data-dir="45">Corner 45°</button>
+        <button data-dir="90">Side 90°</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Model &amp; material</h2>
+      <div id="massControls"></div>
+      <label class="toggle"><input type="checkbox" id="anchored"> Sliding stop (base cannot slide, only tip)</label>
+    </section>
+
+    <section>
+      <h2>Building geometry</h2>
+      <div id="geoControls"></div>
+      <label class="toggle"><input type="checkbox" id="tButtress" checked> Flared buttresses + foundation pads</label>
+      <label class="toggle"><input type="checkbox" id="tBracing" checked> X-bracing (buttress ↔ core)</label>
+      <label class="toggle"><input type="checkbox" id="tCoreBracing" checked> X-bracing on core faces</label>
+      <div class="presets">
+        <button id="pFull">Full design</button>
+        <button id="pNoBrace">No bracing</button>
+        <button id="pCore">Core only</button>
+      </div>
+      <div class="note">The simulator treats the building as a rigid body, so bracing changes only the area facing the wind. You can only measure what bracing does for stiffness and sway by testing the real model.</div>
+    </section>
+
+    <section>
+      <h2>Results</h2>
+      <div class="results" id="results"></div>
+      <div class="formula">
+        F<sub>D</sub> = ½ ρ C<sub>D</sub> A v²   (ρ = 1.2 kg/m³)<br>
+        Tip when F<sub>D</sub>·h<sub>cp</sub> &gt; m g·L<br>
+        v<sub>tip</sub> = √( 2 m g L / (ρ C<sub>D</sub> A h<sub>cp</sub>) )<br>
+        Slide when F<sub>D</sub> &gt; μ m g  →  v<sub>slide</sub> = √( 2 μ m g / (ρ C<sub>D</sub> A) )<br>
+        A, h<sub>cp</sub>: measured from the building's silhouette as the wind sees it. L: centre → leeward edge of the base.
+      </div>
+    </section>
+
+    <section>
+      <h2>Drag force vs wind speed</h2>
+      <div id="chartWrap"><canvas id="chart"></canvas><div id="tooltip"></div></div>
+      <div class="legend">
+        <span><i style="border-top:2px solid var(--series-1)"></i>Drag force F<sub>D</sub></span>
+        <span><i style="border-top:1.5px dashed var(--text-secondary)"></i>Failure thresholds</span>
+      </div>
+      <details><summary>Table view</summary><div id="chartTable"></div></details>
+    </section>
+
+    <section>
+      <h2>Trial log</h2>
+      <div class="row-btns">
+        <button id="btnRecord" class="primary">Record current trial</button>
+        <button id="btnCSV">Export CSV</button>
+        <button id="btnClear">Clear</button>
+      </div>
+      <div id="trials" style="margin-top:8px"></div>
+      <div class="note">Record your fan tests here. Enter the wind speed you measured with the anemometer, then export the CSV and compare it with your real measurements.</div>
+    </section>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+// === TOWER GEOMETRY START ===
+// Procedural model of the "Aerodynamic Buttressed Tower". Units: centimetres, Y is up.
+// Front face (entrance) faces +Z. Shared with tools/export_models.mjs, so it uses only the THREE argument.
+function buildTower(THREE, opts) {
+  const p = Object.assign({
+    height: 36,        // total height (cm)
+    base: 24,          // square footprint width (cm)
+    coreWidth: 9,      // central glass core width (cm)
+    flare: 2.2,        // buttress flare exponent (higher = flare concentrated near the ground)
+    braceLevels: 4,    // number of X-brace panels between buttress and core
+    buttresses: true, bracing: true, coreBracing: true,
+    foundationH: 1.2, padSize: 5,
+  }, opts || {});
+  const H = p.height, B = p.base, c = p.coreWidth, f = p.foundationH, pad = p.padSize;
+  const coreTop = H - 3;
+  const S2 = Math.SQRT2;
+  const rc = (c / 2) * S2;                 // core corner distance from centre (diagonal)
+  const rBase = (B / 2 - pad / 2) * S2;    // buttress foot = centre of the corner pad
+  const pil = 1.6;                         // buttress offset from core corner in the upper part
+  const flareTop = f + (H - f) * 0.8;
+  const curlStart = H - 6;
+  const rOuter = (y) => {                  // buttress centre-line distance from the axis at height y
+    const t = Math.min(1, Math.max(0, (y - f) / (flareTop - f)));
+    let r = rc + pil + (rBase - rc - pil) * Math.pow(1 - t, p.flare);
+    if (y > curlStart) { const u = (y - curlStart) / 6; r += 2.2 * u * u; }   // swept-up crown horns
+    return r;
+  };
+
+  const mats = {
+    concrete: new THREE.MeshStandardMaterial({ name: 'Concrete', color: 0xf1efe9, roughness: 0.75 }),
+    glass: new THREE.MeshStandardMaterial({ name: 'Glass', color: 0x3f7fc4, roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.88 }),
+    frame: new THREE.MeshStandardMaterial({ name: 'Steel', color: 0xd9dee5, roughness: 0.45, metalness: 0.2 }),
+    foundation: new THREE.MeshStandardMaterial({ name: 'Foundation', color: 0x9aa0a6, roughness: 0.9 }),
+    door: new THREE.MeshStandardMaterial({ name: 'DarkGlass', color: 0x1b2a3a, roughness: 0.25, metalness: 0.3 }),
+  };
+  const group = new THREE.Group();
+  group.name = 'AerodynamicButtressedTower';
+  const add = (geom, mat, name, part) => {
+    const m = new THREE.Mesh(geom, mat); m.name = name; m.userData.part = part; group.add(m); return m;
+  };
+  const box = (w, h, d, x, y, z, mat, name, part) => {
+    const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return add(g, mat, name, part);
+  };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+  // Closed rectangular tube swept along a polyline (watertight, outward normals).
+  function sweepRect(points, w, t, sideHint) {
+    const up = V(0, 1, 0), rings = [], pos = [];
+    for (let i = 0; i < points.length; i++) {
+      const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
+      const T = b.clone().sub(a).normalize();
+      const s = sideHint ? sideHint.clone() : new THREE.Vector3().crossVectors(T, up);
+      if (s.lengthSq() < 1e-8) s.set(1, 0, 0);
+      s.sub(T.clone().multiplyScalar(s.dot(T))).normalize();
+      const n = new THREE.Vector3().crossVectors(s, T).normalize();
+      const P = points[i], sw = s.clone().multiplyScalar(w / 2), nt = n.clone().multiplyScalar(t / 2);
+      rings.push([P.clone().add(sw).add(nt), P.clone().sub(sw).add(nt), P.clone().sub(sw).sub(nt), P.clone().add(sw).sub(nt)]);
+    }
+    const tri = (A, B, C) => pos.push(A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z);
+    for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < 4; k++) {
+      const a = rings[i][k], b = rings[i][(k + 1) % 4], cc = rings[i + 1][(k + 1) % 4], d = rings[i + 1][k];
+      tri(a, cc, b); tri(a, d, cc);
+    }
+    const r0 = rings[0], rl = rings[rings.length - 1];
+    tri(r0[0], r0[1], r0[2]); tri(r0[0], r0[2], r0[3]);
+    tri(rl[0], rl[2], rl[1]); tri(rl[0], rl[3], rl[2]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    return g;
+  }
+
+  const diagonals = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+  const diagNames = ['NE', 'NW', 'SW', 'SE'];
+
+  // ---------- Foundation ----------
+  if (p.buttresses) {
+    const o = B / 2 - pad / 2;
+    diagonals.forEach(([sx, sz], i) => box(pad, f, pad, sx * o, f / 2, sz * o, mats.foundation, 'Foundation_Pad_' + diagNames[i], 'foundation'));
+    const len = B - 2 * pad + 0.8;
+    box(len, 0.8, 1.2, 0, 0.4, o, mats.foundation, 'Base_Frame_S', 'foundation');
+    box(len, 0.8, 1.2, 0, 0.4, -o, mats.foundation, 'Base_Frame_N', 'foundation');
+    box(1.2, 0.8, len, o, 0.4, 0, mats.foundation, 'Base_Frame_E', 'foundation');
+    box(1.2, 0.8, len, -o, 0.4, 0, mats.foundation, 'Base_Frame_W', 'foundation');
+    diagonals.forEach(([sx, sz], i) => {
+      const d = V(sx, 0, sz).normalize();
+      const a = d.clone().multiplyScalar(rc - 0.5).setY(0.4), b = d.clone().multiplyScalar(rBase).setY(0.4);
+      add(sweepRect([a, b], 0.8, 1.2, V(0, 1, 0)), mats.foundation, 'Base_Frame_Diag_' + diagNames[i], 'foundation');
+    });
+  }
+  box(c + 1.2, f, c + 1.2, 0, f / 2, 0, mats.foundation, 'Core_Footing', 'foundation');
+
+  // ---------- Glass core ----------
+  const coreH = coreTop - f;
+  box(c - 0.2, coreH, c - 0.2, 0, f + coreH / 2, 0, mats.glass, 'Core_Glass', 'core');
+  for (const [sx, sz] of diagonals) box(0.9, coreH, 0.9, sx * (c / 2 - 0.4), f + coreH / 2, sz * (c / 2 - 0.4), mats.concrete, 'Core_Column', 'core');
+  for (let y = f + 3; y < coreTop - 0.5; y += 3) box(c + 0.3, 0.35, c + 0.3, 0, y, 0, mats.frame, 'Floor_Band', 'core');
+  for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const off of [-c / 6, c / 6]) {
+      const x = nx !== 0 ? nx * (c / 2 - 0.05) : off, z = nz !== 0 ? nz * (c / 2 - 0.05) : off;
+      box(nx !== 0 ? 0.3 : 0.3, coreH, nz !== 0 ? 0.3 : 0.3, x, f + coreH / 2, z, mats.frame, 'Mullion', 'core');
+    }
+  }
+
+  // ---------- Crown (aerodynamic roofline) + skylight ----------
+  const crown = new THREE.CylinderGeometry((c / 2 + 2.2) * S2, (c / 2) * S2, 2.4, 4, 1, false);
+  crown.rotateY(Math.PI / 4); crown.translate(0, coreTop + 1.2, 0);
+  add(crown, mats.concrete, 'Crown', 'crown');
+  box(c - 0.6, 0.3, c - 0.6, 0, coreTop + 2.55, 0, mats.glass, 'Skylight_Glass', 'crown');
+  box(c - 0.2, 0.45, 0.5, 0, coreTop + 2.6, 0, mats.frame, 'Skylight_Bar_X', 'crown');
+  box(0.5, 0.45, c - 0.2, 0, coreTop + 2.6, 0, mats.frame, 'Skylight_Bar_Z', 'crown');
+
+  // ---------- Entrance (front, +Z) ----------
+  box(3, 3.6, 0.4, 0, f + 1.8, c / 2 + 0.1, mats.door, 'Entrance_Doors', 'entrance');
+  box(4.6, 0.4, 2.0, 0, f + 3.9, c / 2 + 0.9, mats.concrete, 'Entrance_Canopy', 'entrance');
+
+  // ---------- Flared buttresses ----------
+  if (p.buttresses) {
+    diagonals.forEach(([sx, sz], i) => {
+      const d = V(sx, 0, sz).normalize(), side = V(-d.z, 0, d.x);
+      const pts = [], N = 56, y0 = f - 0.4, y1 = H - 0.5;
+      for (let j = 0; j <= N; j++) { const y = y0 + (y1 - y0) * j / N; pts.push(d.clone().multiplyScalar(rOuter(y)).setY(y)); }
+      add(sweepRect(pts, 2.0, 1.6, side), mats.concrete, 'Buttress_' + diagNames[i], 'buttress');
+
+      // horizontal ties between core corner and buttress (part of the buttress system)
+      const levels = [], nL = Math.max(1, p.braceLevels), ya = f + 2.5, yb = coreTop - 5;
+      for (let k = 0; k <= nL; k++) levels.push(ya + (yb - ya) * k / nL);
+      levels.push(coreTop - 0.8);
+      const inner = (y) => d.clone().multiplyScalar(rc - 0.4).setY(y);
+      const outer = (y) => d.clone().multiplyScalar(rOuter(y)).setY(y);
+      levels.forEach((y, k) => add(sweepRect([inner(y), outer(y)], 0.7, 0.7, side), mats.frame, `Tie_${diagNames[i]}_${k}`, 'buttress'));
+      if (p.bracing) {
+        for (let k = 0; k < nL; k++) {
+          const yA = levels[k], yB = levels[k + 1];
+          add(sweepRect([inner(yA), outer(yB)], 0.6, 0.6, side), mats.frame, `XBrace_${diagNames[i]}_${k}a`, 'bracing');
+          add(sweepRect([outer(yA), inner(yB)], 0.6, 0.6, side), mats.frame, `XBrace_${diagNames[i]}_${k}b`, 'bracing');
+        }
+      }
+    });
+  }
+
+  // ---------- X-bracing on the core faces ----------
+  if (p.coreBracing) {
+    const yA = H * 0.38, yB = H * 0.68, e = c / 2 - 0.6, o = c / 2 + 0.2;
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = V(nx, 0, nz), t = V(-nz, 0, nx);
+      const P = (u, y) => n.clone().multiplyScalar(o).add(t.clone().multiplyScalar(u)).setY(y);
+      add(sweepRect([P(-e, yA), P(e, yB)], 0.5, 0.6, n), mats.frame, 'Core_XBrace', 'coreBracing');
+      add(sweepRect([P(e, yA), P(-e, yB)], 0.5, 0.6, n), mats.frame, 'Core_XBrace', 'coreBracing');
+    }
+  }
+
+  group.userData.meta = {
+    height: H + 0.6,
+    footprintHalf: p.buttresses ? B / 2 : (c + 1.2) / 2,
+    params: p,
+  };
+  return group;
+}
+// === TOWER GEOMETRY END ===
+
+// ---------------------------------------------------------------- state
+const state = {
+  wind: 3, dir: 0, mass: 300, ballast: 0, cd: 1.1, mu: 0.4, anchored: false,
+  height: 36, base: 24, coreWidth: 9, flare: 2.2, braceLevels: 4,
+  buttresses: true, bracing: true, coreBracing: true,
+};
+const RHO = 1.2, G = 9.81;
+
+// ---------------------------------------------------------------- scene
+const canvas = document.getElementById('c3d');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1419);
+scene.fog = new THREE.Fog(0x0f1419, 160, 320);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 1000);
+camera.position.set(88, 40, 62);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 14, 12);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x2a2a2a, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(40, 80, 50);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 250 });
+scene.add(sun);
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 64), new THREE.MeshStandardMaterial({ color: 0x1b2128, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(200, 40, 0x3a4350, 0x262d35); grid.position.y = 0.02; scene.add(grid);
+
+// fan
+const fan = new THREE.Group();
+{
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2f3742, roughness: 0.6, metalness: 0.3 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 0.6, 12, 48), dark); ring.position.y = 16; fan.add(ring);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 2.5, 24), dark); hub.rotation.x = Math.PI / 2; hub.position.y = 16; fan.add(hub);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 16, 12), dark); pole.position.set(0, 8, 1.5); fan.add(pole);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(6, 7, 1, 32), dark); foot.position.set(0, 0.5, 1.5); fan.add(foot);
+  const blades = new THREE.Group(); blades.position.y = 16; blades.name = 'blades';
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x8fb8e8, roughness: 0.4, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+  for (let i = 0; i < 3; i++) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(2.6, 8, 0.3), bladeMat);
+    b.position.y = 4.8; b.rotation.y = 0.35;
+    const holder = new THREE.Group(); holder.rotation.z = i * Math.PI * 2 / 3; holder.add(b); blades.add(holder);
+  }
+  fan.add(blades);
+  fan.traverse(o => { if (o.isMesh) o.castShadow = true; });
+}
+scene.add(fan);
+
+// tower inside a pivot (for tipping / sliding animation)
+const pivot = new THREE.Group(); scene.add(pivot);
+const holder = new THREE.Group(); pivot.add(holder);
+let tower = null;
+
+// arrows
+const dragArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 10, 0xeb6263, 3, 2);
+const weightArrow = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(), 10, 0x0aac23, 3, 2);
+const cpMarker = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 12), new THREE.MeshBasicMaterial({ color: 0xeb6263 }));
+scene.add(dragArrow, weightArrow, cpMarker);
+
+// ---------------------------------------------------------------- silhouette measurement
+const SIL_RES = 512, SIL_HALF = 30;
+const silTarget = new THREE.WebGLRenderTarget(SIL_RES, SIL_RES);
+const silCam = new THREE.OrthographicCamera(-SIL_HALF, SIL_HALF, SIL_HALF, -SIL_HALF, 1, 400);
+silCam.layers.set(1);
+const silMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+const silBuf = new Uint8Array(SIL_RES * SIL_RES * 4);
+let sil = { area: 1, hcp: 1, profile: [] };
+
+function fanDir() { const a = THREE.MathUtils.degToRad(state.dir); return new THREE.Vector3(Math.sin(a), 0, Math.cos(a)); }
+
+function measureSilhouette() {
+  const savedQ = pivot.quaternion.clone(), savedP = pivot.position.clone();
+  pivot.quaternion.identity(); pivot.position.set(0, 0, 0); holder.position.set(0, 0, 0);
+  scene.updateMatrixWorld(true);
+  const d = fanDir();
+  silCam.position.set(d.x * 150, SIL_HALF, d.z * 150);
+  silCam.lookAt(0, SIL_HALF, 0);
+  silCam.updateMatrixWorld();
+  const bg = scene.background, fog = scene.fog;
+  scene.background = new THREE.Color(0x000000); scene.fog = null; scene.overrideMaterial = silMat;
+  renderer.setRenderTarget(silTarget); renderer.render(scene, silCam); renderer.setRenderTarget(null);
+  renderer.readRenderTargetPixels(silTarget, 0, 0, SIL_RES, SIL_RES, silBuf);
+  scene.background = bg; scene.fog = fog; scene.overrideMaterial = null;
+  const px = (2 * SIL_HALF) / SIL_RES;
+  let count = 0, ySum = 0;
+  const profile = new Array(64).fill(0);
+  for (let row = 0; row < SIL_RES; row++) {
+    let rc = 0, minC = Infinity, maxC = -Infinity;
+    for (let col = 0; col < SIL_RES; col++) {
+      if (silBuf[(row * SIL_RES + col) * 4] > 127) { rc++; if (col < minC) minC = col; if (col > maxC) maxC = col; }
+    }
+    if (!rc) continue;
+    const y = (row + 0.5) * px;           // camera bottom edge sits at y = 0
+    count += rc; ySum += rc * y;
+    const hw = Math.max(Math.abs(minC - SIL_RES / 2), Math.abs(maxC + 1 - SIL_RES / 2)) * px;
+    const yi = Math.floor(y); if (yi < 64) profile[yi] = Math.max(profile[yi], hw);
+  }
+  pivot.quaternion.copy(savedQ); pivot.position.copy(savedP);
+  applyPose();
+  sil ={ area: count * px * px, hcp: count ? ySum / count : 0, profile };
+}
+
+// ---------------------------------------------------------------- build / rebuild
+function rebuild() {
+  if (tower) {
+    holder.remove(tower);
+    tower.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+  }
+  tower = buildTower(THREE, {
+    height: state.height, base: state.base, coreWidth: state.coreWidth, flare: state.flare,
+    braceLevels: state.braceLevels, buttresses: state.buttresses, bracing: state.bracing, coreBracing: state.coreBracing,
+  });
+  tower.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.layers.enable(1); } });
+  holder.add(tower);
+  resetFall();
+  measureSilhouette();
+  update();
+}
+
+// ---------------------------------------------------------------- physics
+let R = {};
+function compute() {
+  const m = (state.mass + state.ballast) / 1000;
+  const A = sil.area * 1e-4, hcp = sil.hcp * 0.01;
+  const a = THREE.MathUtils.degToRad(state.dir);
+  const half = tower.userData.meta.footprintHalf;
+  const L = half * (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a))) * 0.01;
+  const k = 0.5 * RHO * state.cd * A;
+  const FD = k * state.wind ** 2;
+  const Ftip = m * G * L / hcp, Fslide = state.mu * m * G;
+  const vTip = Math.sqrt(Ftip / k), vSlide = Math.sqrt(Fslide / k);
+  let mode = 'stable';
+  if (state.anchored) { if (state.wind > vTip) mode = 'tip'; }
+  else if (state.wind > Math.min(vTip, vSlide)) mode = vSlide < vTip ? 'slide' : 'tip';
+  const Fcrit = state.anchored ? Ftip : Math.min(Ftip, Fslide);
+  R = { m, A, hcp, L, k, FD, Ftip, Fslide, vTip, vSlide, mode,
+        Mover: FD * hcp, Mrest: m * G * L, sf: FD > 0 ? Fcrit / FD : Infinity,
+        vFail: state.anchored ? vTip : Math.min(vTip, vSlide) };
+  return R;
+}
+
+const fmt = (x, d = 2) => (isFinite(x) ? x.toFixed(d) : '∞');
+function update() {
+  compute();
+  const res = document.getElementById('results');
+  const failBy = state.anchored ? 'tipping' : (R.vSlide < R.vTip ? 'sliding' : 'tipping');
+  res.innerHTML = [
+    ['Frontal area A', fmt(R.A * 1e4, 1) + ' cm²'],
+    ['Centre of pressure h<sub>cp</sub>', fmt(R.hcp * 100, 1) + ' cm'],
+    ['Lever arm L (to leeward edge)', fmt(R.L * 100, 1) + ' cm'],
+    ['Total mass m', fmt(R.m * 1000, 0) + ' g'],
+    ['Drag force F<sub>D</sub>', fmt(R.FD, 3) + ' N'],
+    ['Overturning torque F<sub>D</sub>·h<sub>cp</sub>', fmt(R.Mover, 4) + ' N·m'],
+    ['Restoring torque m g L', fmt(R.Mrest, 4) + ' N·m'],
+    ['Slide speed v<sub>slide</sub>', state.anchored ? 'blocked' : fmt(R.vSlide, 2) + ' m/s'],
+    ['Tip speed v<sub>tip</sub>', fmt(R.vTip, 2) + ' m/s'],
+    ['<b>Fails first by</b>', '<b>' + failBy + ' @ ' + fmt(R.vFail, 2) + ' m/s</b>'],
+    ['<b>Safety factor</b> (F<sub>crit</sub>/F<sub>D</sub>)', '<span class="big">' + fmt(R.sf, 2) + '</span>'],
+  ].map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join('');
+
+  const st = document.getElementById('status'), stT = document.getElementById('statusText');
+  if (R.mode === 'tip') { st.className = 'bad'; st.querySelector('.icon').textContent = '✕'; stT.textContent = 'TIPPING — overturning torque exceeds restoring torque'; }
+  else if (R.mode === 'slide') { st.className = 'bad'; st.querySelector('.icon').textContent = '✕'; stT.textContent = 'SLIDING — drag exceeds friction'; }
+  else if (R.sf < 1.5) { st.className = 'warn'; st.querySelector('.icon').textContent = '!'; stT.textContent = 'STABLE — but close to failure (SF < 1.5)'; }
+  else { st.className = 'good'; st.querySelector('.icon').textContent = '✓'; stT.textContent = 'STABLE'; }
+
+  document.getElementById('readout').innerHTML =
+    `<div><span>Wind</span><span>${fmt(state.wind, 1)} m/s @ ${state.dir}°</span></div>` +
+    `<div><span>F<sub>D</sub></span><span>${fmt(R.FD, 3)} N</span></div>` +
+    `<div><span>Fails at</span><span>${fmt(R.vFail, 2)} m/s</span></div>`;
+
+  if (animMode !== R.mode) { resetFall(); animMode = R.mode; }
+  placeFan();
+  drawChart();
+  updateTable();
+}
+
+// ---------------------------------------------------------------- animation of failure
+let animMode = 'stable', angle = 0, angVel = 0, slide = 0;
+function resetFall() { angle = 0; angVel = 0; slide = 0; animMode = 'stable'; applyPose(); }
+function windDir() { return fanDir().negate(); }
+function applyPose() {
+  if (!tower) return;
+  const w = windDir();
+  const L = tower.userData.meta.footprintHalf * (Math.abs(w.x) + Math.abs(w.z));
+  const pv = w.clone().multiplyScalar(L);
+  pivot.position.copy(pv).add(w.clone().multiplyScalar(slide));
+  holder.position.copy(pv).negate();
+  const axis = new THREE.Vector3(0, 1, 0).cross(w).normalize();
+  pivot.quaternion.setFromAxisAngle(axis, angle);
+}
+
+function placeFan() {
+  const d = fanDir();
+  fan.position.set(d.x * 48, 0, d.z * 48);
+  fan.lookAt(0, 0, 0);
+  const w = windDir();
+  const show = R.FD > 1e-4 && animMode === 'stable';
+  dragArrow.visible = weightArrow.visible = cpMarker.visible = show;
+  const len = Math.min(30, 6 + R.FD * 25);
+  const faceDist = tower.userData.meta.footprintHalf;
+  const tip = w.clone().multiplyScalar(-faceDist * 0.55).setY(sil.hcp);
+  dragArrow.setDirection(w);
+  dragArrow.setLength(len, 3, 2);
+  dragArrow.position.copy(tip.clone().sub(w.clone().multiplyScalar(len)));
+  cpMarker.position.copy(tip);
+  weightArrow.position.set(0, state.height * 0.42, 0);
+  weightArrow.setLength(Math.min(20, 4 + R.m * 10), 3, 2);
+}
+
+// ---------------------------------------------------------------- wind particles
+const NP = 1800;
+const pGeo = new THREE.BufferGeometry();
+const pPos = new Float32Array(NP * 3);
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+const pMat = new THREE.PointsMaterial({ color: 0x9fd0ff, size: 0.55, transparent: true, opacity: 0.6, depthWrite: false });
+const particles = new THREE.Points(pGeo, pMat); scene.add(particles);
+const P = Array.from({ length: NP }, () => ({ u: Math.random() * 90 - 45, s: (Math.random() * 2 - 1) * 28, y: Math.random() * 44 + 0.5, ph: Math.random() * 6.28 }));
+
+function updateParticles(dt, time) {
+  const w = windDir(), perp = new THREE.Vector3(w.z, 0, -w.x);
+  const speed = state.wind * 7;
+  pMat.opacity = Math.min(0.75, state.wind / 6);
+  const topY = state.height + 0.6;
+  for (let i = 0; i < NP; i++) {
+    const q = P[i];
+    q.u += speed * dt * (0.85 + 0.3 * Math.sin(q.ph));
+    if (q.u > 45) { q.u = -45; q.s = (Math.random() * 2 - 1) * 28; q.y = Math.random() * 44 + 0.5; }
+    let hw = q.y < topY ? (sil.profile[Math.floor(q.y)] || 0) : 0;
+    let s = q.s, y = q.y;
+    if (hw > 0 && animMode === 'stable') {
+      const R0 = hw + 0.8;
+      const bump = Math.exp(-((q.u / (R0 * 1.3 + 1)) ** 2));
+      s = q.s + Math.sign(q.s || 1) * R0 * bump / (1 + (q.s / R0) ** 2);
+      if (q.u > 0 && Math.abs(q.s) < R0) s += Math.sin(time * 6 + q.ph + q.u * 0.4) * Math.min(2.5, q.u * 0.08) * (state.wind / 6);
+    } else if (q.y >= topY && q.y < topY + 4 && Math.abs(q.s) < 10) {
+      y += 2.5 * Math.exp(-((q.u / 8) ** 2));
+    }
+    pPos[i * 3] = w.x * q.u + perp.x * s;
+    pPos[i * 3 + 1] = y;
+    pPos[i * 3 + 2] = w.z * q.u + perp.z * s;
+  }
+  pGeo.attributes.position.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- loop
+const clock = new THREE.Clock();
+function resize() {
+  const el = document.getElementById('viewport');
+  const w = el.clientWidth, h = el.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', () => { resize(); drawChart(); });
+
+function loop() {
+  const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
+  fan.getObjectByName('blades').rotation.z += dt * state.wind * 4;
+  updateParticles(dt, t);
+  if (animMode === 'tip' && angle < Math.PI / 2) {
+    angVel += dt * 2.5; angle = Math.min(Math.PI / 2, angle + angVel * dt); applyPose();
+  } else if (animMode === 'slide' && slide < 30) {
+    slide = Math.min(30, slide + dt * (state.wind - R.vSlide + 0.5) * 6); applyPose();
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- controls UI
+const sliders = {
+  windControls: [
+    ['wind', 'Wind speed v', 0, 15, 0.1, 'm/s', 'Measure the real value with an anemometer or phone app at the model\'s position.'],
+    ['dir', 'Wind direction', 0, 359, 1, '°', '0° = hits the front face (entrance), 45° = hits a corner.'],
+  ],
+  massControls: [
+    ['mass', 'Model mass', 50, 1500, 5, 'g', 'Weigh your model on the balance.'],
+    ['ballast', 'Ballast in foundation', 0, 1000, 5, 'g'],
+    ['cd', 'Drag coefficient C_D', 0.5, 2.0, 0.05, '', '≈1.05–1.2 for a box-like building, lower for rounded shapes.'],
+    ['mu', 'Friction coefficient μ (base ↔ table)', 0.1, 1.0, 0.01, '', 'Measure it by tilting the table until the model slides: μ = tan θ.'],
+  ],
+  geoControls: [
+    ['height', 'Height H', 20, 48, 1, 'cm'],
+    ['base', 'Base width b', 12, 32, 1, 'cm'],
+    ['coreWidth', 'Core width', 6, 12, 0.5, 'cm'],
+    ['flare', 'Buttress flare exponent', 1, 3.5, 0.1, '', 'Higher = the flare is concentrated closer to the ground.'],
+    ['braceLevels', 'Brace panels', 2, 6, 1, ''],
+  ],
+};
+const geoKeys = new Set(['height', 'base', 'coreWidth', 'flare', 'braceLevels']);
+const outputs = {};
+let rebuildTimer = null;
+for (const [cid, list] of Object.entries(sliders)) {
+  const host = document.getElementById(cid);
+  for (const [key, label, min, max, step, unit, help] of list) {
+    const d = document.createElement('div'); d.className = 'ctl';
+    d.innerHTML = `<label for="s_${key}">${label}</label><output id="o_${key}"></output>
+      <input type="range" id="s_${key}" min="${min}" max="${max}" step="${step}" value="${state[key]}">
+      ${help ? `<div class="help">${help}</div>` : ''}`;
+    host.appendChild(d);
+    const inp = d.querySelector('input'), out = d.querySelector('output');
+    outputs[key] = { inp, out, unit };
+    out.textContent = state[key] + ' ' + unit;
+    inp.addEventListener('input', () => {
+      state[key] = parseFloat(inp.value); out.textContent = state[key] + ' ' + unit;
+      if (geoKeys.has(key)) { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 60); }
+      else if (key === 'dir') { resetFall(); measureSilhouette(); update(); }
+      else update();
+    });
+  }
+}
+function setVal(key, v) { state[key] = v; const o = outputs[key]; if (o) { o.inp.value = v; o.out.textContent = v + ' ' + o.unit; } }
+document.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => { setVal('dir', +b.dataset.dir); resetFall(); measureSilhouette(); update(); }));
+const tb = { tButtress: 'buttresses', tBracing: 'bracing', tCoreBracing: 'coreBracing' };
+for (const [id, key] of Object.entries(tb)) document.getElementById(id).addEventListener('change', e => { state[key] = e.target.checked; rebuild(); });
+document.getElementById('anchored').addEventListener('change', e => { state.anchored = e.target.checked; update(); });
+const preset = (b, br, cb) => { Object.assign(state, { buttresses: b, bracing: br, coreBracing: cb });
+  document.getElementById('tButtress').checked = b; document.getElementById('tBracing').checked = br; document.getElementById('tCoreBracing').checked = cb; rebuild(); };
+document.getElementById('pFull').onclick = () => preset(true, true, true);
+document.getElementById('pNoBrace').onclick = () => preset(true, false, false);
+document.getElementById('pCore').onclick = () => preset(false, false, true);
+document.getElementById('btnReset').onclick = () => { resetFall(); animMode = 'stable'; setTimeout(() => { animMode = R.mode; }, 400); };
+
+// ---------------------------------------------------------------- chart (F_D vs v)
+const chart = document.getElementById('chart'), tip = document.getElementById('tooltip');
+let hoverV = null, chartGeom = null;
+function niceCeil(x) { const e = Math.pow(10, Math.floor(Math.log10(x))); for (const m of [1, 2, 2.5, 5, 10]) if (m * e >= x) return m * e; return 10 * e; }
+function drawChart() {
+  if (!R.k) return;
+  const css = getComputedStyle(document.documentElement), C = n => css.getPropertyValue(n).trim();
+  const dpr = devicePixelRatio || 1, W = chart.clientWidth, Hh = chart.clientHeight;
+  chart.width = W * dpr; chart.height = Hh * dpr;
+  const ctx = chart.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, Hh);
+  const pad = { l: 50, r: 10, t: 10, b: 30 };
+  const vMax = 15;
+  const fMax = niceCeil(Math.max(state.anchored ? R.Ftip : Math.max(R.Ftip, R.Fslide), R.FD) * 1.3);
+  const X = v => pad.l + (v / vMax) * (W - pad.l - pad.r), Y = F => Hh - pad.b - (F / fMax) * (Hh - pad.t - pad.b);
+  chartGeom = { X, Y, pad, vMax, fMax, W, Hh };
+  ctx.font = '11px system-ui, sans-serif';
+  // grid + axes
+  ctx.strokeStyle = C('--grid'); ctx.lineWidth = 1; ctx.fillStyle = C('--text-secondary');
+  for (let i = 0; i <= 4; i++) {
+    const F = fMax * i / 4, y = Math.round(Y(F)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(+F.toFixed(2), pad.l - 6, y);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let v = 0; v <= vMax; v += 3) ctx.fillText(v, X(v), Hh - pad.b + 5);
+  ctx.fillText('Wind speed v (m/s)', (pad.l + W - pad.r) / 2, Hh - 13);
+  ctx.save(); ctx.translate(10, (pad.t + Hh - pad.b) / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = 'middle'; ctx.fillText('F_D (N)', 0, 0); ctx.restore();
+  // reference lines
+  const refs = [{ F: R.Ftip, name: 'Tip', v: R.vTip }];
+  if (!state.anchored) refs.push({ F: R.Fslide, name: 'Slide', v: R.vSlide });
+  ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = C('--text-secondary');
+  refs.forEach(r => { if (r.F <= fMax) { const y = Y(r.F); ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke(); } });
+  ctx.setLineDash([]);
+  const ys = refs.map(r => Y(r.F));
+  refs.forEach((r, i) => {
+    if (r.F > fMax) return;
+    const below = i === 1 && Math.abs(ys[0] - ys[1]) < 14 && ys[1] > ys[0];
+    ctx.fillStyle = C('--text-secondary'); ctx.textAlign = 'right'; ctx.textBaseline = below ? 'top' : 'bottom';
+    ctx.fillText(`${r.name} ${r.F.toFixed(2)} N (v = ${r.v.toFixed(1)} m/s)`, W - pad.r - 2, ys[i] + (below ? 3 : -3));
+  });
+  // curve (clipped to plot)
+  ctx.save(); ctx.beginPath(); ctx.rect(pad.l, pad.t, W - pad.l - pad.r, Hh - pad.t - pad.b); ctx.clip();
+  ctx.strokeStyle = C('--series-1'); ctx.lineWidth = 2; ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i <= 150; i++) { const v = vMax * i / 150; const x = X(v), y = Y(R.k * v * v); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.stroke(); ctx.restore();
+  // current operating point
+  const cx = X(state.wind), cy = Y(Math.min(R.FD, fMax));
+  ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fillStyle = C('--series-1'); ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = C('--surface-1'); ctx.stroke();
+  // hover crosshair
+  if (hoverV != null) {
+    const x = X(hoverV), F = R.k * hoverV * hoverV;
+    ctx.strokeStyle = C('--text-secondary'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, pad.t); ctx.lineTo(Math.round(x) + 0.5, Hh - pad.b); ctx.stroke();
+    if (F <= fMax) { ctx.beginPath(); ctx.arc(x, Y(F), 4, 0, Math.PI * 2); ctx.fillStyle = C('--series-1'); ctx.fill(); ctx.strokeStyle = C('--surface-1'); ctx.lineWidth = 2; ctx.stroke(); }
+    const status = F > (state.anchored ? R.Ftip : Math.min(R.Ftip, R.Fslide)) ? 'fails' : 'stable';
+    tip.innerHTML = `v = ${hoverV.toFixed(1)} m/s<br>F<sub>D</sub> = ${F.toFixed(3)} N · ${status}`;
+    tip.style.display = 'block';
+    tip.style.left = Math.min(x + 10, W - 140) + 'px'; tip.style.top = (pad.t + 4) + 'px';
+  } else tip.style.display = 'none';
+  // table view
+  const rows = [];
+  for (let v = 0; v <= 15; v += 1.5) { const F = R.k * v * v; rows.push(`<tr><td>${v.toFixed(1)}</td><td>${F.toFixed(3)}</td><td>${F > (state.anchored ? R.Ftip : Math.min(R.Ftip, R.Fslide)) ? 'fails' : 'stable'}</td></tr>`); }
+  document.getElementById('chartTable').innerHTML = `<table><tr><th>v (m/s)</th><th>F_D (N)</th><th>state</th></tr>${rows.join('')}</table>`;
+}
+chart.addEventListener('mousemove', e => {
+  if (!chartGeom) return;
+  const r = chart.getBoundingClientRect(), x = e.clientX - r.left, { pad, W, vMax } = chartGeom;
+  hoverV = Math.max(0, Math.min(vMax, (x - pad.l) / (W - pad.l - pad.r) * vMax)); drawChart();
+});
+chart.addEventListener('mouseleave', () => { hoverV = null; drawChart(); });
+
+// ---------------------------------------------------------------- trial log + CSV
+const trials = [];
+function configName() {
+  if (!state.buttresses) return 'core only';
+  if (!state.bracing && !state.coreBracing) return 'no bracing';
+  if (state.bracing && state.coreBracing) return 'full design';
+  return 'partial bracing';
+}
+document.getElementById('btnRecord').onclick = () => {
+  trials.push({
+    trial: trials.length + 1, config: configName(), wind_m_s: state.wind, direction_deg: state.dir,
+    mass_g: state.mass, ballast_g: state.ballast, Cd: state.cd, mu: state.mu, sliding_stop: state.anchored,
+    height_cm: state.height, base_cm: state.base, area_cm2: +(R.A * 1e4).toFixed(1), hcp_cm: +(R.hcp * 100).toFixed(2),
+    lever_cm: +(R.L * 100).toFixed(2), FD_N: +R.FD.toFixed(4), v_slide_m_s: +R.vSlide.toFixed(2), v_tip_m_s: +R.vTip.toFixed(2),
+    predicted: R.mode,
+  });
+  updateTable();
+};
+document.getElementById('btnClear').onclick = () => { trials.length = 0; updateTable(); };
+function updateTable() {
+  const el = document.getElementById('trials');
+  if (!trials.length) { el.innerHTML = '<div class="note">No trials recorded yet.</div>'; return; }
+  el.innerHTML = `<table><tr><th>#</th><th>config</th><th>v</th><th>dir</th><th>F_D</th><th>pred.</th></tr>` +
+    trials.map(t => `<tr><td>${t.trial}</td><td style="text-align:left">${t.config}</td><td>${t.wind_m_s}</td><td>${t.direction_deg}°</td><td>${t.FD_N}</td><td>${t.predicted}</td></tr>`).join('') + '</table>';
+}
+// Inside a Claude artifact, downloads go through the platform's `downloads` capability;
+// opened locally, a normal browser download is used.
+const inArtifact = typeof window.claude?.use === 'function';
+let dl = null;
+const msg = t => { document.getElementById('msg').textContent = t; };
+if (inArtifact) {
+  document.getElementById('btnGLB').hidden = true;            // .glb is not an allowed artifact download type
+  claude.use('downloads').then(d => {
+    dl = d;
+    if (!d) { for (const id of ['btnSTL', 'stlScale', 'btnCSV']) document.getElementById(id).hidden = true;
+      msg('Downloads are not available in this view.'); }
+  });
+}
+async function download(blob, name) {
+  if (!inArtifact) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000); return;
+  }
+  if (!dl) { msg('Downloads are still loading or not available here.'); return; }
+  try { await dl.save({ filename: name, data: blob }); msg('Saved ' + name); }
+  catch (e) { msg(e && e.code === 'declined' ? 'Download cancelled.' : 'Download failed: ' + (e && (e.message || e.code))); }
+}
+document.getElementById('btnCSV').onclick = () => {
+  if (!trials.length) { msg('Record at least one trial first.'); return; }
+  const cols = Object.keys(trials[0]);
+  const csv = [cols.join(','), ...trials.map(t => cols.map(c => t[c]).join(','))].join('\n');
+  download(new Blob([csv], { type: 'text/csv' }), 'wind_trials.csv');
+};
+
+// ---------------------------------------------------------------- export STL / GLB
+function exportGroup(scale, zUp) {
+  const g = buildTower(THREE, tower.userData.meta.params);
+  const wrap = new THREE.Group(); wrap.add(g);
+  wrap.scale.setScalar(scale);
+  if (zUp) wrap.rotation.x = Math.PI / 2;
+  wrap.updateMatrixWorld(true);
+  return wrap;
+}
+document.getElementById('btnSTL').onclick = () => {
+  const pct = parseFloat(document.getElementById('stlScale').value);
+  const data = new STLExporter().parse(exportGroup(10 * pct / 100, true), { binary: true });
+  download(new Blob([data], { type: 'model/stl' }), `buttressed_tower_${pct}pct_mm.stl`);
+};
+document.getElementById('btnGLB').onclick = () => {
+  new GLTFExporter().parse(exportGroup(0.01, false), glb => download(new Blob([glb], { type: 'model/gltf-binary' }), 'buttressed_tower.glb'),
+    err => msg('GLB export failed: ' + err), { binary: true });
+};
+
+// ---------------------------------------------------------------- start
+resize();
+rebuild();
+loop();
+window.__sim = { state, get results() { return R; }, get silhouette() { return sil; } };
+</script>
+</body>
+</html>
