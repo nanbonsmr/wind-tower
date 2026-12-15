@@ -1,5 +1,7 @@
 # Aerodynamic Buttressed Tower — Wind Project
 
+**Live simulator: https://nanbonsmr.github.io/wind-tower/**
+
 SIT Physics 1 project **"Design a Model Building to Withstand Wind."**
 The model is 36 cm tall with a 24 × 24 cm footprint (1:200 scale). It has four flared buttresses, X-bracing, a glass core and a swept crown.
 
