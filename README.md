@@ -1,4 +1,4 @@
-# Aerodynamic Buttressed Tower — Wind Project
+# Setback Spire Tower — Wind Project
 
 **Live simulator: https://nanbonsmr.github.io/wind-tower/**
 
