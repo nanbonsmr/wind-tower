@@ -598,7 +598,7 @@ const lampMats = [];
 // post-processing: bloom makes the lit windows and fins glow at night
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.45, 0.6);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.3, 0.4, 0.75);
 bloom.enabled = false;
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -611,11 +611,11 @@ function applyTheme() {
   sun.intensity = n ? 0.35 : 2.6; sun.color.set(n ? 0x9fb7ff : 0xfff1dc);
   scene.environmentIntensity = n ? 0.3 : 1.0;
   bloom.enabled = n;
-  lampMats.forEach(m => { m.emissiveIntensity = n ? 3 : 0; });
+  lampMats.forEach(m => { m.emissiveIntensity = n ? 1.4 : 0; });
   pMat.color.set(n ? 0x9fd0ff : 0x2f6fbf);
   if (tower) tower.traverse(o => {
     if (!o.isMesh) return;
-    const m = o.material, glow = { Glass: 0.55, SkyGarden: 1.0, Rib: 1.1, DarkGlass: 1.2, Facade: 0.7, Band: 0.75, Podium: 1.2 }[m.name];
+    const m = o.material, glow = { Glass: 0.3, SkyGarden: 0.5, Rib: 0.5, DarkGlass: 0.6, Facade: 0.45, Band: 0.35, Podium: 0.6 }[m.name];
     if (glow !== undefined) m.emissiveIntensity = n ? glow : 0;
   });
   document.getElementById('btnNight').textContent = n ? 'Day view' : 'Night view';
@@ -862,7 +862,7 @@ function loop() {
   }
   controls.update();
   const beacon = tower && tower.getObjectByName('Aviation_Beacon');
-  if (beacon) beacon.material.emissiveIntensity = state.night ? (Math.sin(t * 4) > 0.3 ? 6 : 0.4) : 1.5;
+  if (beacon) beacon.material.emissiveIntensity = state.night ? (Math.sin(t * 4) > 0.3 ? 2.5 : 0.3) : 1.5;
   composer.render();
   requestAnimationFrame(loop);
 }
