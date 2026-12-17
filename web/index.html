@@ -146,6 +146,11 @@
     <section>
       <h2>Building geometry</h2>
       <div id="geoControls"></div>
+      <div class="ctl"><label for="design">Design</label><span></span>
+        <select id="design" style="grid-column:1/-1">
+          <option value="buttress">Aerodynamic buttressed tower (our drawing)</option>
+          <option value="setback">Setback spire tower (Burj Khalifa style, Y-plan)</option>
+        </select></div>
       <label class="toggle"><input type="checkbox" id="tButtress" checked> Flared buttresses + foundation pads</label>
       <label class="toggle"><input type="checkbox" id="tBracing" checked> X-bracing (buttress ↔ core)</label>
       <label class="toggle"><input type="checkbox" id="tCoreBracing" checked> X-bracing on core faces</label>
@@ -286,6 +291,89 @@ function buildTower(THREE, opts) {
     return g;
   }
 
+  // ================= Design 2: Y-plan setback spire tower (Burj Khalifa style) =================
+  if (p.design === 'setback') {
+    group.name = 'SetbackSpireTower';
+    const hasDoc = typeof document !== 'undefined';
+    const facadeTex = (lit) => {
+      if (!hasDoc) return null;
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256;
+      const g = cv.getContext('2d');
+      if (!lit) {
+        g.fillStyle = '#2a3646'; g.fillRect(0, 0, 128, 256);
+        for (let y = 0; y < 256; y += 8) { g.fillStyle = 'rgba(70,90,115,0.9)'; g.fillRect(0, y + 1, 128, 5); }
+        for (let x = 0; x < 128; x += 8) { g.fillStyle = '#c9d4e2'; g.fillRect(x, 0, 2, 256); }
+      } else {
+        g.fillStyle = '#000'; g.fillRect(0, 0, 128, 256);
+        let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        for (let x = 0; x < 128; x += 8) for (let y = 0; y < 256; y += 8)
+          if (rnd() < 0.14) { g.fillStyle = rnd() < 0.7 ? '#ffd9a0' : '#eaf2ff'; g.fillRect(x + 2, y + 2, 5, 5); }
+        for (let x = 0; x < 128; x += 8) { g.fillStyle = 'rgba(190,210,255,0.08)'; g.fillRect(x, 0, 1, 256); }
+      }
+      const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      return t;
+    };
+    const facade = M({ name: 'Facade', color: hasDoc ? 0xffffff : 0x3a4a5e, map: facadeTex(false), roughness: 0.18, metalness: 0.65,
+      emissive: 0xffffff, emissiveMap: facadeTex(true), emissiveIntensity: 0 });
+    const band = M({ name: 'Band', color: 0xf2f4f7, roughness: 0.35, metalness: 0.4, emissive: 0xffffff, emissiveIntensity: 0 });
+    const podium = M({ name: 'Podium', color: 0x1d2633, roughness: 0.1, metalness: 0.7, emissive: 0xb04dff, emissiveIntensity: 0 });
+    const scaleUV = (g, su, sv) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); };
+    const addG = (g, mat, name, part) => add(g, mat, name, part);
+    const drum = (r0, r1, y0, h, seg, mat, name, part) => {
+      const g = new THREE.CylinderGeometry(r1, r0, h, seg); scaleUV(g, Math.PI * (r0 + r1) / 4, h / 8);
+      g.translate(0, y0 + h / 2, 0); return addG(g, mat, name, part);
+    };
+    // one wing slab: straight body from the centre plus a rounded tip, pointing at angle a
+    const wing = (a, L, w, y0, h, mat, name, grow = 0) => {
+      const len = Math.max(0.2, L - w / 2), ww = w + grow;
+      const b = new THREE.BoxGeometry(len, h, ww); scaleUV(b, len / 4, h / 8);
+      b.translate(len / 2, y0 + h / 2, 0); b.rotateY(-a); addG(b, mat, name, 'core');
+      const c = new THREE.CylinderGeometry(ww / 2, ww / 2, h, 24); scaleUV(c, Math.PI * ww / 8, h / 8);
+      c.translate(len, y0 + h / 2, 0); c.rotateY(-a); addG(c, mat, name + '_Tip', 'core');
+    };
+
+    const R = B / 2;                                  // podium (footprint) radius
+    const podiumH = f + 0.6;
+    const hexPts = [];
+    for (let k = 0; k < 6; k++) { const t = k * Math.PI / 3; hexPts.push([R * Math.sin(t), R * Math.cos(t)]); }
+    drum(R, R, 0, podiumH, 6, podium, 'Podium', 'foundation');
+    drum(R + 0.3, R + 0.3, podiumH - 0.25, 0.3, 6, band, 'Podium_Band', 'foundation');
+
+    const rc = Math.max(3, c * 0.5);                  // hexagonal core radius
+    const y0 = podiumH, yW1 = y0 + 0.6 * (H - y0), N = 12, th = (yW1 - y0) / N;
+    const Lmax = R - 0.6, wW = Math.min(7, B * 0.28), stepLen = (Lmax - rc - 1.2) / 5;
+    const offs = [2, 1, 0];
+    drum(rc, rc, y0, yW1 - y0, 6, facade, 'Core', 'core');
+    for (let k = 0; k < N; k++) {
+      for (let i = 0; i < 3; i++) {
+        const a = Math.PI / 2 + i * 2 * Math.PI / 3;
+        const st = Math.floor((k + offs[i]) / 3), stN = Math.floor((k + 1 + offs[i]) / 3);
+        const L = Lmax - st * stepLen, w = wW - 0.55 * st, yb = y0 + k * th;
+        wing(a, L, w, yb, th, facade, `Wing${i}_T${k}`);
+        if (stN > st || k === N - 1) wing(a, L + 0.15, w, yb + th - 0.3, 0.35, band, `Setback_Band${i}_T${k}`, 0.3);
+      }
+    }
+    // telescoping drums above the wings, each crowned with a light band
+    let y = yW1, r = rc;
+    const yT = y0 + 0.87 * (H - y0), nD = 4, hD = (yT - yW1) / nD;
+    for (let j = 0; j < nD; j++) {
+      const r1 = r * 0.82;
+      drum(r, r1, y, hD, 24, facade, 'Drum_' + j, 'core');
+      drum(r1 + 0.25, r1 + 0.25, y + hD - 0.3, 0.35, 24, band, 'Drum_Band_' + j, 'core');
+      y += hD; r = r1;
+    }
+    drum(r * 0.9, r * 0.55, y, H - y, 16, band, 'Crown_Shaft', 'crown');
+    let top = H;
+    if (p.spire) {
+      const sh = 0.22 * H;
+      drum(r * 0.55, 0.05, H, sh, 12, mats.frame, 'Spire', 'crown');
+      const s = new THREE.SphereGeometry(0.28, 16, 12); s.translate(0, H + sh, 0); add(s, mats.beacon, 'Aviation_Beacon', 'crown');
+      top = H + sh;
+    }
+    group.userData.meta = { height: top, footprintHalf: R, footprint: hexPts, params: p };
+    return group;
+  }
+
   const diagonals = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
   const diagNames = ['NE', 'NW', 'SW', 'SE'];
   const faces = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -404,6 +492,7 @@ function buildTower(THREE, opts) {
   group.userData.meta = {
     height: top,
     footprintHalf: p.buttresses ? B / 2 : (c + 1.2) / 2,
+    footprint: (() => { const h = p.buttresses ? B / 2 : (c + 1.2) / 2; return [[h, h], [-h, h], [-h, -h], [h, -h]]; })(),
     params: p,
   };
   return group;
@@ -414,7 +503,7 @@ function buildTower(THREE, opts) {
 const state = {
   wind: 3, dir: 0, mass: 300, ballast: 0, cd: 1.1, mu: 0.4, anchored: false,
   height: 36, base: 24, coreWidth: 9, flare: 2.2, braceLevels: 4,
-  buttresses: true, bracing: true, coreBracing: true, spire: true, night: false,
+  buttresses: true, bracing: true, coreBracing: true, spire: true, night: false, design: "buttress",
 };
 const RHO = 1.2, G = 9.81;
 
@@ -526,7 +615,7 @@ function applyTheme() {
   pMat.color.set(n ? 0x9fd0ff : 0x2f6fbf);
   if (tower) tower.traverse(o => {
     if (!o.isMesh) return;
-    const m = o.material, glow = { Glass: 0.55, SkyGarden: 1.0, Rib: 1.1, DarkGlass: 1.2 }[m.name];
+    const m = o.material, glow = { Glass: 0.55, SkyGarden: 1.0, Rib: 1.1, DarkGlass: 1.2, Facade: 0.7, Band: 0.75, Podium: 1.2 }[m.name];
     if (glow !== undefined) m.emissiveIntensity = n ? glow : 0;
   });
   document.getElementById('btnNight').textContent = n ? 'Day view' : 'Night view';
@@ -564,7 +653,7 @@ const cpMarker = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 12), new THREE
 scene.add(dragArrow, weightArrow, cpMarker);
 
 // ---------------------------------------------------------------- silhouette measurement
-const SIL_RES = 512, SIL_HALF = 30;
+const SIL_RES = 512, SIL_HALF = 36;
 const silTarget = new THREE.WebGLRenderTarget(SIL_RES, SIL_RES);
 const silCam = new THREE.OrthographicCamera(-SIL_HALF, SIL_HALF, SIL_HALF, -SIL_HALF, 1, 400);
 silCam.layers.set(1);
@@ -589,7 +678,7 @@ function measureSilhouette() {
   scene.background = bg; scene.fog = fog; scene.overrideMaterial = null;
   const px = (2 * SIL_HALF) / SIL_RES;
   let count = 0, ySum = 0;
-  const profile = new Array(64).fill(0);
+  const profile = new Array(80).fill(0);
   for (let row = 0; row < SIL_RES; row++) {
     let rc = 0, minC = Infinity, maxC = -Infinity;
     for (let col = 0; col < SIL_RES; col++) {
@@ -599,7 +688,7 @@ function measureSilhouette() {
     const y = (row + 0.5) * px;           // camera bottom edge sits at y = 0
     count += rc; ySum += rc * y;
     const hw = Math.max(Math.abs(minC - SIL_RES / 2), Math.abs(maxC + 1 - SIL_RES / 2)) * px;
-    const yi = Math.floor(y); if (yi < 64) profile[yi] = Math.max(profile[yi], hw);
+    const yi = Math.floor(y); if (yi < 80) profile[yi] = Math.max(profile[yi], hw);
   }
   pivot.quaternion.copy(savedQ); pivot.position.copy(savedP);
   applyPose();
@@ -615,7 +704,7 @@ function rebuild() {
   tower = buildTower(THREE, {
     height: state.height, base: state.base, coreWidth: state.coreWidth, flare: state.flare,
     braceLevels: state.braceLevels, buttresses: state.buttresses, bracing: state.bracing, coreBracing: state.coreBracing,
-    spire: state.spire,
+    spire: state.spire, design: state.design,
   });
   tower.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.layers.enable(1); } });
   holder.add(tower);
@@ -631,8 +720,7 @@ function compute() {
   const m = (state.mass + state.ballast) / 1000;
   const A = sil.area * 1e-4, hcp = sil.hcp * 0.01;
   const a = THREE.MathUtils.degToRad(state.dir);
-  const half = tower.userData.meta.footprintHalf;
-  const L = half * (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a))) * 0.01;
+  const L = leverArm() * 0.01;
   const k = 0.5 * RHO * state.cd * A;
   const FD = k * state.wind ** 2;
   const Ftip = m * G * L / hcp, Fslide = state.mu * m * G;
@@ -687,10 +775,12 @@ function update() {
 let animMode = 'stable', angle = 0, angVel = 0, slide = 0;
 function resetFall() { angle = 0; angVel = 0; slide = 0; animMode = 'stable'; applyPose(); }
 function windDir() { return fanDir().negate(); }
+// distance (cm) from the centre to the leeward edge of the base, measured along the wind
+function leverArm() { const w = windDir(); return Math.max(...tower.userData.meta.footprint.map(([x, z]) => x * w.x + z * w.z)); }
 function applyPose() {
   if (!tower) return;
   const w = windDir();
-  const L = tower.userData.meta.footprintHalf * (Math.abs(w.x) + Math.abs(w.z));
+  const L = leverArm();
   const pv = w.clone().multiplyScalar(L);
   pivot.position.copy(pv).add(w.clone().multiplyScalar(slide));
   holder.position.copy(pv).negate();
@@ -723,17 +813,17 @@ const pPos = new Float32Array(NP * 3);
 pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
 const pMat = new THREE.PointsMaterial({ color: 0x9fd0ff, size: 0.55, transparent: true, opacity: 0.6, depthWrite: false });
 const particles = new THREE.Points(pGeo, pMat); scene.add(particles);
-const P = Array.from({ length: NP }, () => ({ u: Math.random() * 90 - 45, s: (Math.random() * 2 - 1) * 28, y: Math.random() * 44 + 0.5, ph: Math.random() * 6.28 }));
+const P = Array.from({ length: NP }, () => ({ u: Math.random() * 90 - 45, s: (Math.random() * 2 - 1) * 28, y: Math.random() * 56 + 0.5, ph: Math.random() * 6.28 }));
 
 function updateParticles(dt, time) {
   const w = windDir(), perp = new THREE.Vector3(w.z, 0, -w.x);
   const speed = state.wind * 7;
   pMat.opacity = Math.min(0.75, state.wind / 6);
-  const topY = state.height + 0.6;
+  const topY = tower.userData.meta.height;
   for (let i = 0; i < NP; i++) {
     const q = P[i];
     q.u += speed * dt * (0.85 + 0.3 * Math.sin(q.ph));
-    if (q.u > 45) { q.u = -45; q.s = (Math.random() * 2 - 1) * 28; q.y = Math.random() * 44 + 0.5; }
+    if (q.u > 45) { q.u = -45; q.s = (Math.random() * 2 - 1) * 28; q.y = Math.random() * 56 + 0.5; }
     let hw = q.y < topY ? (sil.profile[Math.floor(q.y)] || 0) : 0;
     let s = q.s, y = q.y;
     if (hw > 0 && animMode === 'stable') {
@@ -822,6 +912,14 @@ for (const [cid, list] of Object.entries(sliders)) {
 function setVal(key, v) { state[key] = v; const o = outputs[key]; if (o) { o.inp.value = v; o.out.textContent = v + ' ' + o.unit; } }
 document.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => { setVal('dir', +b.dataset.dir); resetFall(); measureSilhouette(); update(); }));
 const tb = { tButtress: 'buttresses', tBracing: 'bracing', tCoreBracing: 'coreBracing', tSpire: 'spire' };
+document.getElementById('design').addEventListener('change', e => {
+  state.design = e.target.value;
+  setVal('height', state.design === 'setback' ? 48 : 36);
+  for (const id of ['tButtress', 'tBracing', 'tCoreBracing']) document.getElementById(id).disabled = state.design === 'setback';
+  controls.target.set(0, state.design === 'setback' ? 26 : 18, 6);
+  if (state.design === 'setback') camera.position.set(80, 42, 80); else camera.position.set(64, 34, 58);
+  rebuild();
+});
 document.getElementById('btnNight').onclick = () => { state.night = !state.night; applyTheme(); };
 for (const [id, key] of Object.entries(tb)) document.getElementById(id).addEventListener('change', e => { state[key] = e.target.checked; rebuild(); });
 document.getElementById('anchored').addEventListener('change', e => { state.anchored = e.target.checked; update(); });

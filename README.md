@@ -9,6 +9,8 @@ The model is 36 cm to the roof (43.7 cm with the spire) on a 24 × 24 cm footpri
 - a glass lobby with a canopy
 - a flared crown with a glass pyramid, a spire and an aviation beacon
 
+A second design can be picked from **Building geometry → Design**: the **Setback spire tower**, in the style of the Burj Khalifa. It has three wings on a Y-shaped plan that step back in a spiral, white light bands at each setback, a telescoping top, a needle spire and a glowing podium. Its files are `export/tower_setback_spire_*.stl` and `tower_setback_spire.glb`. It is 58.6 cm tall with the spire, so print it at 25–40 %.
+
 The simulator also has a landscaped plaza and a **Day/Night view**, where the windows, sky garden and fins light up.
 
 ```

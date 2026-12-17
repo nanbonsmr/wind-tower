@@ -45,6 +45,7 @@ const configs = [
   { file: 'full_design', params: {} },
   { file: 'no_bracing', params: { bracing: false, coreBracing: false } },
   { file: 'core_only', params: { buttresses: false, bracing: false, coreBracing: false } },
+  { file: 'setback_spire', params: { design: 'setback', height: 48 } },
 ];
 
 // sanity check: every closed part must have positive volume (outward-facing normals)
@@ -70,4 +71,7 @@ for (const c of configs) {
 
 const glb = await new Promise((res, rej) => new GLTFExporter().parse(wrapped({}, 0.01, false), res, rej, { binary: true }));
 fs.writeFileSync(path.join(outDir, 'tower_full_design.glb'), Buffer.from(glb));
+const glb2 = await new Promise((res, rej) => new GLTFExporter().parse(wrapped({ design: 'setback', height: 48 }, 0.01, false), res, rej, { binary: true }));
+fs.writeFileSync(path.join(outDir, 'tower_setback_spire.glb'), Buffer.from(glb2));
+console.log('wrote export/tower_setback_spire.glb');
 console.log('wrote export/tower_full_design.glb (metres, Y-up glTF; Blender imports it Z-up automatically)');
