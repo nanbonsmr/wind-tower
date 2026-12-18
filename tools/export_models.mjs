@@ -59,19 +59,26 @@ const configs = [
   if (bad.length) { console.error('Inside-out parts:', bad); process.exit(1); }
 }
 
+// Every STL is scaled so the whole model, spire included, is 215 mm tall: it fits a printer with a 22 cm build height.
+// Variants of one design share the scale of its full version, so they can be compared side by side.
+const PRINT_MAX_MM = 215;
+const heightOf = params => new THREE.Box3().setFromObject(buildTower(THREE, params)).getSize(new THREE.Vector3()).y;
+const fitScale = { buttress: PRINT_MAX_MM / heightOf({}), setback: PRINT_MAX_MM / heightOf({ design: 'setback', height: 48 }) };
+for (const f of fs.readdirSync(outDir)) if (f.endsWith('.stl')) fs.rmSync(path.join(outDir, f));
 const stl = new STLExporter();
 for (const c of configs) {
-  for (const pct of [100, 50]) {
-    const data = stl.parse(wrapped(c.params, 10 * pct / 100, true), { binary: true });
-    const name = `tower_${c.file}_${pct}pct_mm.stl`;
-    fs.writeFileSync(path.join(outDir, name), Buffer.from(data.buffer));
-    console.log('wrote export/' + name);
-  }
+  const k = fitScale[c.params.design === 'setback' ? 'setback' : 'buttress'];
+  const g = wrapped(c.params, k, true);
+  const size = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3());
+  if (size.z > 220) { console.error(c.file + ' is too tall: ' + size.z.toFixed(1) + ' mm'); process.exit(1); }
+  const name = `tower_${c.file}_print_215mm.stl`;
+  fs.writeFileSync(path.join(outDir, name), Buffer.from(stl.parse(g, { binary: true }).buffer));
+  console.log(`wrote export/${name}  (${size.x.toFixed(0)} x ${size.y.toFixed(0)} mm footprint, ${size.z.toFixed(0)} mm tall, ${(k * 10).toFixed(0)}% scale)`);
 }
 
-const glb = await new Promise((res, rej) => new GLTFExporter().parse(wrapped({}, 0.01, false), res, rej, { binary: true }));
+const glb = await new Promise((res, rej) => new GLTFExporter().parse(wrapped({}, fitScale.buttress / 1000, false), res, rej, { binary: true }));
 fs.writeFileSync(path.join(outDir, 'tower_full_design.glb'), Buffer.from(glb));
-const glb2 = await new Promise((res, rej) => new GLTFExporter().parse(wrapped({ design: 'setback', height: 48 }, 0.01, false), res, rej, { binary: true }));
+const glb2 = await new Promise((res, rej) => new GLTFExporter().parse(wrapped({ design: 'setback', height: 48 }, fitScale.setback / 1000, false), res, rej, { binary: true }));
 fs.writeFileSync(path.join(outDir, 'tower_setback_spire.glb'), Buffer.from(glb2));
 console.log('wrote export/tower_setback_spire.glb');
-console.log('wrote export/tower_full_design.glb (metres, Y-up glTF; Blender imports it Z-up automatically)');
+console.log('wrote export/tower_full_design.glb (print size, 215 mm tall, in metres; Blender imports it Z-up automatically)');

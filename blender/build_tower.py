@@ -8,8 +8,7 @@ HOW TO USE
   2. Change the parameters below if you want, then press "Run Script" (Alt+P).
   3. The tower is built in the "Tower" collection (1 Blender unit = 1 cm) and
      exported to the EXPORT_DIR folder as:
-        tower_blender_100pct_mm.stl   full size, millimetres, ready for a slicer
-        tower_blender_50pct_mm.stl    half size (180 mm tall), fits most printers
+        tower_blender_print_215mm.stl  millimetres, scaled to 215 mm tall: fits a 22 cm printer
         tower_blender.glb             for sharing / the web viewer
   Command line alternative:
         blender --background --python build_tower.py
@@ -32,6 +31,7 @@ CORE_WIDTH = 9.0       # central glass core
 FLARE = 2.2            # buttress flare exponent (higher = flare concentrated near the ground)
 BRACE_LEVELS = 4       # X-brace panels between buttress and core
 FOUNDATION_H = 1.2
+PRINT_MAX_MM = 215.0   # every exported STL is scaled to this height (printer limit 22 cm)
 PAD_SIZE = 5.0
 INCLUDE_BUTTRESSES = True
 INCLUDE_BRACING = True
@@ -326,9 +326,9 @@ def export_stl(path, scale):
 def export_all(root):
     os.makedirs(EXPORT_DIR, exist_ok=True)
     select_tower(root)
-    # 1 BU = 1 cm -> x10 gives millimetres in the STL
-    export_stl(os.path.join(EXPORT_DIR, "tower_blender_100pct_mm.stl"), 10.0)
-    export_stl(os.path.join(EXPORT_DIR, "tower_blender_50pct_mm.stl"), 5.0)
+    # 1 BU = 1 cm. Scale the whole model so it is PRINT_MAX_MM tall: it fits a 22 cm printer.
+    top = max((o.matrix_world @ Vector(c)).z for o in root.all_objects if o.type == "MESH" for c in o.bound_box)
+    export_stl(os.path.join(EXPORT_DIR, "tower_blender_print_215mm.stl"), PRINT_MAX_MM / top)
     try:
         bpy.ops.export_scene.gltf(filepath=os.path.join(EXPORT_DIR, "tower_blender.glb"),
                                   export_format="GLB", use_selection=True)

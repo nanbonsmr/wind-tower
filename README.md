@@ -9,7 +9,7 @@ The model is 36 cm to the roof (43.7 cm with the spire) on a 24 × 24 cm footpri
 - a glass lobby with a canopy
 - a flared crown with a glass pyramid, a spire and an aviation beacon
 
-A second design can be picked from **Building geometry → Design**: the **Setback spire tower**, in the style of the Burj Khalifa. It has three wings on a Y-shaped plan that step back in a spiral, white light bands at each setback, a telescoping top, a needle spire and a glowing podium. Its files are `export/tower_setback_spire_*.stl` and `tower_setback_spire.glb`. It is 58.6 cm tall with the spire, so print it at 25–40 %.
+A second design can be picked from **Building geometry → Design**: the **Setback spire tower**, in the style of the Burj Khalifa. It has three wings on a Y-shaped plan that step back in a spiral, white light bands at each setback, a telescoping top, a needle spire and a glowing podium. Its files are `export/tower_setback_spire_print_215mm.stl` and `tower_setback_spire.glb`. The design is 58.6 cm tall with the spire; the print files shrink it to 215 mm.
 
 The simulator also has a landscaped plaza and a **Day/Night view**, where the windows, sky garden and fins light up.
 
@@ -17,11 +17,13 @@ The simulator also has a landscaped plaza and a **Day/Night view**, where the wi
 web/index.html                 interactive 3D wind simulator (physics + 3D + chart + trial log + STL/GLB download)
 blender/build_tower.py         Blender script: builds the simplified hand-build version (same buttress curve) and exports STL/GLB
 export/                        ready-made files
-  tower_full_design_50pct_mm.stl     <- print this one (about 220 mm tall with the spire)
-  tower_full_design_100pct_mm.stl    full size (360 mm to the roof, 437 mm with the spire)
-  tower_no_bracing_*.stl, tower_core_only_*.stl   comparison models
-  tower_full_design.glb              open in Blender (File > Import > glTF)
+  tower_setback_spire_print_215mm.stl   <- Burj-style tower, 215 mm tall (37 % scale)
+  tower_full_design_print_215mm.stl     <- buttressed tower, 215 mm tall (49 % scale)
+  tower_no_bracing_*.stl, tower_core_only_*.stl   comparison models, same scale
+  tower_*.glb                           open in Blender (File > Import > glTF), same print size
+  Every file is 215 mm tall, spire included, so it fits a printer with a 22 cm build height.
 docs/build_guide.md            materials, cut list, assembly, printing settings
+docs/twist_tune_22cm.md        Twist & Tune Tower (and mixed Y-plan version) scaled to 21.4 cm overall
 docs/buttress_template_*.svg   1:1 cutting templates (print at 100 %)
 docs/buttress_profile_table.md buttress curve as numbers
 docs/experiment_plan.md        hypotheses, variables, procedure, predictions
@@ -49,7 +51,7 @@ What you can do there:
 - **Editable way:** Scripting workspace → open `blender/build_tower.py` → change the parameters at the top → Run Script. It rebuilds the tower in named collections (1 unit = 1 cm) and writes new STL/GLB files to `export/`.
 
 ## 3. 3D-print it
-Open `export/tower_full_design_50pct_mm.stl` in Cura / PrusaSlicer. Use PLA, 0.2 mm layers, 10–15 % infill, supports touching the build plate, and a 5 mm brim. See `docs/build_guide.md`.
+Every STL is 215 mm tall, so it fits a 22 cm printer. In the simulator, **Fit printer** (the default) does the same for whatever you have designed. Open `export/tower_setback_spire_print_215mm.stl` or `export/tower_full_design_print_215mm.stl` in Cura / PrusaSlicer. Use PLA, 0.2 mm layers, 10–15 % infill, supports touching the build plate, and a 5 mm brim. See `docs/build_guide.md`.
 
 ## 4. Regenerate the files (optional)
 The simulator, the exported STL/GLB and the templates all use the same geometry code (in `web/index.html`). After changing it:

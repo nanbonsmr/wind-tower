@@ -111,9 +111,9 @@
     <button id="btnNight">Night view</button>
     <button id="btnReset">Reset fall</button>
     <select id="stlScale" aria-label="Print scale">
-      <option value="50" selected>50% (≈220 mm with spire)</option>
-      <option value="100">100% (≈440 mm with spire)</option>
-      <option value="25">25% (≈110 mm with spire)</option>
+      <option value="fit" selected>Fit printer (215 mm tall)</option>
+      <option value="25">25%</option>
+      <option value="100">100% (too tall to print)</option>
     </select>
     <button id="btnSTL">Download STL (print)</button>
     <button id="btnGLB">Download GLB (Blender)</button>
@@ -709,6 +709,7 @@ function rebuild() {
   tower.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.layers.enable(1); } });
   holder.add(tower);
   applyTheme();
+  updateStlLabels();
   resetFall();
   measureSilhouette();
   update();
@@ -1065,13 +1066,27 @@ function exportGroup(scale, zUp) {
   wrap.updateMatrixWorld(true);
   return wrap;
 }
+// every print must fit a printer that is 22 cm tall: "fit" scales the whole model, spire included, to 215 mm
+function printMaxMM() { return 215; }   // a function so it is ready before the first rebuild()
+function stlPct() {
+  const v = document.getElementById('stlScale').value;
+  return v === 'fit' ? printMaxMM() / tower.userData.meta.height * 10 : parseFloat(v);
+}
+function updateStlLabels() {
+  const H = tower.userData.meta.height * 10, sel = document.getElementById('stlScale');
+  for (const o of sel.options) {
+    const pct = o.value === 'fit' ? printMaxMM() / H * 100 : parseFloat(o.value), mm = Math.round(H * pct / 100);
+    o.textContent = o.value === 'fit' ? `Fit printer: ${mm} mm tall (${Math.round(pct)}%)`
+      : `${o.value}%: ${mm} mm tall${mm > 220 ? ' (too tall to print)' : ''}`;
+  }
+}
 document.getElementById('btnSTL').onclick = () => {
-  const pct = parseFloat(document.getElementById('stlScale').value);
+  const pct = stlPct(), name = state.design === 'setback' ? 'setback_spire_tower' : 'buttressed_tower';
   const data = new STLExporter().parse(exportGroup(10 * pct / 100, true), { binary: true });
-  download(new Blob([data], { type: 'model/stl' }), `buttressed_tower_${pct}pct_mm.stl`);
+  download(new Blob([data], { type: 'model/stl' }), `${name}_${Math.round(tower.userData.meta.height * pct / 10)}mm_tall.stl`);
 };
 document.getElementById('btnGLB').onclick = () => {
-  new GLTFExporter().parse(exportGroup(0.01, false), glb => download(new Blob([glb], { type: 'model/gltf-binary' }), 'buttressed_tower.glb'),
+  new GLTFExporter().parse(exportGroup(stlPct() / 10000, false), glb => download(new Blob([glb], { type: 'model/gltf-binary' }), state.design === 'setback' ? 'setback_spire_tower.glb' : 'buttressed_tower.glb'),
     err => msg('GLB export failed: ' + err), { binary: true });
 };
 
