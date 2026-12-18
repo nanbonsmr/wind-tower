@@ -389,10 +389,10 @@ function buildTower(THREE, opts) {
   }
 
   // ================= Design 3: Twist & Tune Tower (twisted glass tower on leaf springs, tuned pendulum damper) =================
-  // Drawn at the real build size (docs/twist_tune_22cm.md): 17.2 cm to the top plate. The Height slider scales the whole model.
+  // Drawn at the real build size (docs/twist_tune_22cm.md): 19.2 cm to the top plate. The Height slider scales the whole model.
   if (p.design === 'twist') {
     group.name = 'TwistTuneTower';
-    const k = H / 17.2;
+    const k = H / 19.2;
     const hasDoc = typeof document !== 'undefined';
     const tex = (lit) => {
       if (!hasDoc) return null;
@@ -433,10 +433,10 @@ function buildTower(THREE, opts) {
     const rod = (parent, a, b, w, t, mat, name, part) => mk(parent, sweepRect([a, b], w, t), mat, name, part);
 
     // ---- dimensions of the build (cm)
-    const baseT = 1.0, gap = 2.0, plateT = 0.2;
+    const baseT = 3.0, pyrTop = 7.0, gap = 2.0, plateT = 0.2;   // pyramid base: 3 cm tall, 7 cm square on top
     const sides = [5.6, 5.6, 5.4, 5.2, 5.0, 4.8, 4.4, 4.2, 4.0];
     const rots = [0, 0, 0, 0, 24, 48, 72, 96, 120].map(d => d * Math.PI / 180);
-    const y0 = baseT;                                 // level 0 is glued straight onto the base board (no springs)
+    const y0 = baseT;                                 // level 0 is glued onto the top of the pyramid (no springs)
     const lvY = i => y0 + i * gap;                    // underside of plate i
     const pivotY = baseT;                             // the frame sways from its foot
     const Lp = Math.min(5.5, Math.max(1, p.pendulumL || 2.8));
@@ -445,7 +445,11 @@ function buildTower(THREE, opts) {
 
     const root = new THREE.Group(); root.name = 'Model'; root.scale.setScalar(k); group.add(root);
     // static part: base board and lower clamp
-    bx(root, Bk, baseT, Bk, 0, baseT / 2, 0, wood, 'Base_Board', 'foundation');
+    // pyramid base (square frustum): Base slider = bottom width; hollow when printed, fill it with sand as ballast
+    const stone = M({ name: 'PyramidBase', color: 0x3a4250, roughness: 0.35, metalness: 0.45, flatShading: true });
+    const pyr = new THREE.CylinderGeometry(pyrTop / Math.SQRT2, Bk / Math.SQRT2, baseT - 0.15, 4, 1);
+    pyr.rotateY(Math.PI / 4); pyr.translate(0, (baseT - 0.15) / 2, 0); mk(root, pyr, stone, 'Pyramid_Base', 'foundation');
+    bx(root, pyrTop + 0.1, 0.15, pyrTop + 0.1, 0, baseT - 0.075, 0, fin, 'Pyramid_Cap', 'foundation');
     // swaying part (the frame flexes), rotated about its foot
     const sway = new THREE.Group(); sway.name = 'Sway'; sway.position.y = pivotY; root.add(sway);
     const T = new THREE.Group(); T.position.y = -pivotY; sway.add(T);
@@ -700,7 +704,7 @@ function buildTower(THREE, opts) {
 // ---------------------------------------------------------------- state
 const state = {
   wind: 3, dir: 0, mass: 200, ballast: 0, cd: 1.3, mu: 0.4, anchored: false,
-  height: 17.2, base: 16, coreWidth: 9, flare: 2.2, braceLevels: 4,
+  height: 19.2, base: 16, coreWidth: 9, flare: 2.2, braceLevels: 4,
   fn: 10, pendL: 2.8, pmass: 8, zp: 0.12,          // Twist & Tune: sway frequency (Hz), pendulum length (cm), mass (%), oil damping
   buttresses: true, bracing: true, coreBracing: true, spire: true, night: false, design: "twist",
 };
@@ -1206,7 +1210,7 @@ const DESIGNS = {
     presets: ['Full design', 'No bracing', 'Core only'], disabled: [], hide: [] },
   setback: { height: 48, base: 24, mass: 300, cd: 1.1, target: [0, 26, 6], cam: [80, 42, 80], toggles: BUTTRESS_LABELS,
     presets: ['Full design', 'No bracing', 'Core only'], disabled: ['tButtress', 'tBracing', 'tCoreBracing'], hide: ['flare', 'braceLevels'] },
-  twist: { height: 17.2, base: 16, mass: 200, cd: 1.3, target: [0, 10, 0], cam: [26, 14, 31],
+  twist: { height: 19.2, base: 16, mass: 200, cd: 1.3, target: [0, 10, 0], cam: [26, 14, 31],
     toggles: ['Glass walls (paper or acetate panels)', 'X-bracing on levels 0–3', 'Tuned pendulum damper', 'Roof crown and beacon'],
     presets: ['Full design', 'No bracing or damper', 'Frame + damper only'], disabled: [], hide: ['coreWidth', 'flare', 'braceLevels'] },
 };
