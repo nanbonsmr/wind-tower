@@ -173,7 +173,7 @@
       </div>
       <div class="results" id="swayOut"></div>
       <div class="formula" id="swayLive"></div>
-      <div class="note">The springs let the tower sway front to back only (along the 0° wind). Wind from the front pushes it along that line. Vortices push <b>across</b> the wind, so to see vortex sway, blow from the side (90°) at low speed. The sway is drawn 4× larger so you can see it. Measure f on the real model, then press "Tune pendulum to f".</div>
+      <div class="note">The tower is glued straight onto its base, so only the frame itself flexes. That makes it stiff: it sways fast and only a little. The wind pushes the tower along its direction, and vortices push it <b>across</b> the wind. The sway is drawn 4× larger so you can see it. A tuned pendulum only helps if it can be made as long as "Best pendulum length". Measure f on the real model, then press "Tune pendulum to f".</div>
     </section>
 
     <section>
@@ -389,10 +389,10 @@ function buildTower(THREE, opts) {
   }
 
   // ================= Design 3: Twist & Tune Tower (twisted glass tower on leaf springs, tuned pendulum damper) =================
-  // Drawn at the real 21.4 cm build size (docs/twist_tune_22cm.md); the Height slider scales the whole model.
+  // Drawn at the real build size (docs/twist_tune_22cm.md): 17.2 cm to the top plate. The Height slider scales the whole model.
   if (p.design === 'twist') {
     group.name = 'TwistTuneTower';
-    const k = H / 21.4;
+    const k = H / 17.2;
     const hasDoc = typeof document !== 'undefined';
     const tex = (lit) => {
       if (!hasDoc) return null;
@@ -400,10 +400,10 @@ function buildTower(THREE, opts) {
       const g = cv.getContext('2d');
       if (!lit) {
         const gr = g.createLinearGradient(0, 0, 256, 0);
-        gr.addColorStop(0, '#132338'); gr.addColorStop(0.5, '#2d4d73'); gr.addColorStop(1, '#132338');
+        gr.addColorStop(0, '#070d16'); gr.addColorStop(0.5, '#17283d'); gr.addColorStop(1, '#070d16');
         g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-        for (let y = 0; y < 256; y += 16) { g.fillStyle = 'rgba(214,226,242,0.55)'; g.fillRect(0, y, 256, 1); }   // floor lines
-        for (let x = 0; x < 256; x += 32) { g.fillStyle = 'rgba(160,185,215,0.35)'; g.fillRect(x, 0, 1, 256); } // mullions
+        for (let y = 0; y < 256; y += 16) { g.fillStyle = 'rgba(190,205,225,0.35)'; g.fillRect(0, y, 256, 1); }   // floor lines
+        for (let x = 0; x < 256; x += 32) { g.fillStyle = 'rgba(140,165,195,0.18)'; g.fillRect(x, 0, 1, 256); } // mullions
       } else {
         g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
         let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -414,8 +414,8 @@ function buildTower(THREE, opts) {
       const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       return t;
     };
-    const glassSkin = M({ name: 'TwistGlass', color: hasDoc ? 0x6f86a3 : 0x22405f, map: tex(false), roughness: 0.06, metalness: 0.85, envMapIntensity: 0.8,
-      emissive: 0xffffff, emissiveMap: tex(true), emissiveIntensity: 0, transparent: true, opacity: 0.9 });
+    const glassSkin = M({ name: 'TwistGlass', color: hasDoc ? 0x55657a : 0x152536, map: tex(false), roughness: 0.05, metalness: 0.9, envMapIntensity: 0.55,
+      emissive: 0xffffff, emissiveMap: tex(true), emissiveIntensity: 0, transparent: true, opacity: 0.96 });
     const fin = M({ name: 'Fin', color: 0xeef2f7, roughness: 0.22, metalness: 0.9, emissive: 0xfff1d6, emissiveIntensity: 0 });
     const slab = M({ name: 'Slab', color: 0xf5f5f2, roughness: 0.45, metalness: 0.1 });
     const wood = M({ name: 'Wood', color: 0xc49a6c, roughness: 0.7 });
@@ -432,13 +432,13 @@ function buildTower(THREE, opts) {
     };
     const rod = (parent, a, b, w, t, mat, name, part) => mk(parent, sweepRect([a, b], w, t), mat, name, part);
 
-    // ---- dimensions of the 21.4 cm build (cm)
-    const baseT = 1.0, clampT = 0.6, springL = 3.0, gap = 2.0, plateT = 0.2;
+    // ---- dimensions of the build (cm)
+    const baseT = 1.0, gap = 2.0, plateT = 0.2;
     const sides = [5.6, 5.6, 5.4, 5.2, 5.0, 4.8, 4.4, 4.2, 4.0];
     const rots = [0, 0, 0, 0, 24, 48, 72, 96, 120].map(d => d * Math.PI / 180);
-    const y0 = baseT + 2 * clampT + springL;          // 5.2: underside of level 0
+    const y0 = baseT;                                 // level 0 is glued straight onto the base board (no springs)
     const lvY = i => y0 + i * gap;                    // underside of plate i
-    const pivotY = baseT + clampT;                    // springs bend from here
+    const pivotY = baseT;                             // the frame sways from its foot
     const Lp = Math.min(5.5, Math.max(1, p.pendulumL || 2.8));
     const bobY = lvY(8) - Lp;
     const Bk = B / k;                                 // base board keeps the real width set by the Base slider
@@ -446,13 +446,9 @@ function buildTower(THREE, opts) {
     const root = new THREE.Group(); root.name = 'Model'; root.scale.setScalar(k); group.add(root);
     // static part: base board and lower clamp
     bx(root, Bk, baseT, Bk, 0, baseT / 2, 0, wood, 'Base_Board', 'foundation');
-    bx(root, 3.0, clampT, 1.4, 0, baseT + clampT / 2, 0, slab, 'Clamp_Lower', 'foundation');
-    // swaying part, rotated about the bottom of the springs
+    // swaying part (the frame flexes), rotated about its foot
     const sway = new THREE.Group(); sway.name = 'Sway'; sway.position.y = pivotY; root.add(sway);
     const T = new THREE.Group(); T.position.y = -pivotY; sway.add(T);
-    for (const sx of [-0.85, 0.85])
-      bx(T, 1.27, springL + 0.4, 0.06, sx, pivotY + springL / 2, 0, springM, 'Leaf_Spring_' + (sx < 0 ? 'L' : 'R'), 'springs');
-    bx(T, 3.0, clampT, 1.4, 0, pivotY + springL + clampT / 2, 0, slab, 'Clamp_Upper', 'springs');
 
     // rounded-square outline of a plate, counter-clockwise seen from above
     const RS = 5;                                     // segments per corner arc
@@ -571,7 +567,7 @@ function buildTower(THREE, opts) {
     const h = B / 2;
     group.userData.meta = {
       height: top * k, footprintHalf: h, footprint: [[h, h], [-h, h], [-h, -h], [h, -h]], params: p,
-      twist: { k, pivotY: pivotY * k, topY: (lvY(8) + plateT) * k, Lp: Lp * k, D: 4.9 * k, springTop: (pivotY + springL) * k },
+      twist: { k, pivotY: pivotY * k, topY: (lvY(8) + plateT) * k, Lp: Lp * k, D: 4.9 * k },
     };
     return group;
   }
@@ -703,9 +699,9 @@ function buildTower(THREE, opts) {
 
 // ---------------------------------------------------------------- state
 const state = {
-  wind: 3, dir: 0, mass: 95, ballast: 0, cd: 1.3, mu: 0.4, anchored: false,
-  height: 21.4, base: 10, coreWidth: 9, flare: 2.2, braceLevels: 4,
-  fn: 3.0, pendL: 2.8, pmass: 8, zp: 0.12,          // Twist & Tune: sway frequency (Hz), pendulum length (cm), mass (%), oil damping
+  wind: 3, dir: 0, mass: 200, ballast: 0, cd: 1.3, mu: 0.4, anchored: false,
+  height: 17.2, base: 16, coreWidth: 9, flare: 2.2, braceLevels: 4,
+  fn: 10, pendL: 2.8, pmass: 8, zp: 0.12,          // Twist & Tune: sway frequency (Hz), pendulum length (cm), mass (%), oil damping
   buttresses: true, bracing: true, coreBracing: true, spire: true, night: false, design: "twist",
 };
 const RHO = 1.2, G = 9.81;
@@ -1051,48 +1047,48 @@ function updateParticles(dt, time) {
   pGeo.attributes.position.needsUpdate = true;
 }
 
-// ---------------------------------------------------------------- Twist & Tune: sway on the springs + tuned pendulum
-// Two coupled oscillators, per unit mass of the swaying tower (SI units). x = sway at the top plate, y = pendulum weight.
+// ---------------------------------------------------------------- Twist & Tune: sway of the frame + tuned pendulum
+// Two coupled oscillators per direction (x and z), per unit mass of the swaying tower (SI units).
+// x = sway at the top plate, y = pendulum weight:
 //   x'' = -wt² x - 2 ζt wt x' + μ (wp² (y-x) + 2 ζp wp (y'-x')) + F/m
 //   y'' = -(wp² (y-x) + 2 ζp wp (y'-x'))          wp = √(g/L)
-const SW = { x: 0, xv: 0, y: 0, yv: 0, t: 0, env: 0, lean: 0 };
-const ST = 0.13, CL = 0.3, ZT = 0.012, VIS = 4;   // Strouhal number of a square, assumed lift coefficient, tower damping, drawing scale
+const newAxis = () => ({ x: 0, xv: 0, y: 0, yv: 0 });
+const SW = { ax: newAxis(), az: newAxis(), t: 0, env: 0 };
+const ST = 0.13, CL = 0.3, ZT = 0.02, VIS = 4;   // Strouhal number of a square, assumed lift coefficient, frame damping, drawing scale
 const swayKeys = new Set(['fn', 'pmass', 'zp']);
 let swayObj = null, armObj = null, swayTimer = 0;
 function swayP() {
   const tw = tower.userData.meta.twist, L = tw.Lp / 100;
   return { wt: 2 * Math.PI * state.fn, wp: Math.sqrt(G / L), mu: state.coreBracing ? state.pmass / 100 : 0, zp: state.zp, L,
-           h: (tw.topY - tw.pivotY) / 100, D: tw.D / 100, m: 0.45 * state.mass / 1000, pivot: tw.pivotY };
+           h: (tw.topY - tw.pivotY) / 100, D: tw.D / 100, m: 0.25 * state.mass / 1000, pivot: tw.pivotY };
 }
-function swayStep(p, F, dt) {
-  const rel = SW.y - SW.x, relv = SW.yv - SW.xv;
+function swayStep(p, a, F, dt) {
+  const rel = a.y - a.x, relv = a.yv - a.xv;
   const pend = p.wp * p.wp * rel + 2 * p.zp * p.wp * relv;
-  const ax = -p.wt * p.wt * SW.x - 2 * ZT * p.wt * SW.xv + p.mu * pend + F;
-  const ay = p.mu > 0 ? -pend : ax;
-  SW.xv += ax * dt; SW.yv += ay * dt; SW.x += SW.xv * dt; SW.y += SW.yv * dt;
+  const acc = -p.wt * p.wt * a.x - 2 * ZT * p.wt * a.xv + p.mu * pend + F;
+  const ay = p.mu > 0 ? -pend : acc;
+  a.xv += acc * dt; a.yv += ay * dt; a.x += a.xv * dt; a.y += a.yv * dt;
 }
 // seconds until a 1 cm push at the top has died down to 2 mm
 function decayTime(withDamper) {
-  const p = Object.assign(swayP(), withDamper ? {} : { mu: 0 }), save = { ...SW };
-  Object.assign(SW, { x: 0.01, xv: 0, y: 0.01, yv: 0 });
-  let last = 0; const dt = 0.0005;
-  for (let t = 0; t < 30; t += dt) { swayStep(p, 0, dt); if (Math.abs(SW.x) > 0.002) last = t; }
-  Object.assign(SW, save);
-  return last >= 29.9 ? '> 30 s' : last.toFixed(1) + ' s';
+  const p = Object.assign(swayP(), withDamper ? {} : { mu: 0 }), a = { x: 0.01, xv: 0, y: 0.01, yv: 0 };
+  let last = 0; const dt = Math.min(0.0005, 0.05 / p.wt);
+  for (let t = 0; t < 30; t += dt) { swayStep(p, a, 0, dt); if (Math.abs(a.x) > 0.002) last = t; }
+  return last >= 29.9 ? '> 30 s' : last.toFixed(2) + ' s';
 }
-function swayForce(p, t) {          // wind force along the sway line (z), per kg of swaying tower
-  if (!R.A) return 0;
+function swayForce(p, t) {          // wind force on the frame per kg of swaying tower, as [x, z]
+  if (!R.A) return [0, 0];
   const w = windDir(), c = new THREE.Vector3(w.z, 0, -w.x);
   const q = 0.5 * RHO * state.wind ** 2 * R.A;
   const phi = Math.min(1, Math.max(0, (sil.hcp - p.pivot) / (p.h * 100)));   // share of the push felt at the top
   const fs = ST * state.wind / p.D;
   const along = q * state.cd * phi * (1 + 0.1 * Math.sin(4 * Math.PI * fs * t));
   const across = q * CL * phi * Math.sin(2 * Math.PI * fs * t);
-  return (along * w.z + across * c.z) / p.m;
+  return [(along * w.x + across * c.x) / p.m, (along * w.z + across * c.z) / p.m];
 }
 function swayRebuilt() {
   swayObj = tower.getObjectByName('Sway'); armObj = tower.getObjectByName('PendulumArm');
-  Object.assign(SW, { x: 0, xv: 0, y: 0, yv: 0, env: 0 });
+  Object.assign(SW, { ax: newAxis(), az: newAxis(), env: 0 });
   if (state.design === 'twist') updateSwayInfo();
 }
 function updateSwayInfo() {
@@ -1101,7 +1097,7 @@ function updateSwayInfo() {
   const fs = ST * state.wind / p.D, vr = state.fn * p.D / ST;
   const row = (k, v) => `<div class="k">${k}</div><div class="v">${v}</div>`;
   document.getElementById('swayOut').innerHTML =
-    row('Best pendulum length g/(2πf)²', fmt(Lopt, 1) + ' cm') +
+    row('Best pendulum length g/(2πf)²', fmt(Lopt, 2) + ' cm' + (Lopt < 1 ? ' <b>(too short to build)</b>' : '')) +
     row('Your pendulum swings at', state.coreBracing ? fmt(fp, 2) + ' Hz' : 'no damper') +
     row('Vortex shedding now f<sub>s</sub> = St·v/D', fmt(fs, 2) + ' Hz') +
     row('Vortex resonance at wind speed', fmt(vr, 2) + ' m/s') +
@@ -1110,17 +1106,18 @@ function updateSwayInfo() {
 }
 function swayTick(dt) {
   if (state.design !== 'twist' || !swayObj) return;
-  const p = swayP(), n = Math.ceil(dt / 0.0005), h = dt / n;
-  for (let i = 0; i < n; i++) { SW.t += h; swayStep(p, swayForce(p, SW.t), h); }
-  const lean = swayForce(p, 0) === 0 ? 0 : (0.5 * RHO * state.wind ** 2 * R.A * state.cd * Math.min(1, Math.max(0, (sil.hcp - p.pivot) / (p.h * 100))) * windDir().z) / p.m / (p.wt * p.wt);
-  SW.env = Math.max(Math.abs(SW.x - lean), SW.env * Math.exp(-dt / 0.6));
-  const th = VIS * SW.x / p.h;
-  swayObj.rotation.x = th;
-  if (armObj) armObj.rotation.x = -Math.max(-0.7, Math.min(0.7, VIS * (SW.y - SW.x) / p.L)) - th;
+  const p = swayP(), n = Math.ceil(dt / Math.min(0.0005, 0.05 / p.wt)), h = dt / n;
+  for (let i = 0; i < n; i++) { SW.t += h; const [fx, fz] = swayForce(p, SW.t); swayStep(p, SW.ax, fx, h); swayStep(p, SW.az, fz, h); }
+  const [lx, lz] = swayForce(p, 0).map(f => f / (p.wt * p.wt));   // steady lean (mean drag only)
+  SW.env = Math.max(Math.hypot(SW.ax.x - lx, SW.az.x - lz), SW.env * Math.exp(-dt / 0.6));
+  const tz = VIS * SW.az.x / p.h, tx = VIS * SW.ax.x / p.h;
+  swayObj.rotation.set(tz, 0, -tx);
+  const cl = v => Math.max(-0.7, Math.min(0.7, v));
+  if (armObj) armObj.rotation.set(-cl(VIS * (SW.az.y - SW.az.x) / p.L) - tz, 0, cl(VIS * (SW.ax.y - SW.ax.x) / p.L) + tx);
   if ((swayTimer += dt) > 0.2) {
     swayTimer = 0;
     document.getElementById('swayLive').innerHTML =
-      `Sway at the top now: <b>±${fmt(SW.env * 1000, 1)} mm</b> &nbsp;·&nbsp; steady lean from the wind: ${fmt(Math.abs(lean) * 1000, 1)} mm`;
+      `Sway at the top now: <b>±${fmt(SW.env * 1000, 2)} mm</b> &nbsp;·&nbsp; steady lean from the wind: ${fmt(Math.hypot(lx, lz) * 1000, 2)} mm`;
   }
 }
 
@@ -1171,7 +1168,7 @@ const sliders = {
     ['braceLevels', 'Brace panels', 2, 6, 1, ''],
   ],
   swayControls: [
-    ['fn', 'Tower sway frequency f', 1, 6, 0.1, 'Hz', 'Measure it: lock the pendulum, push the top, film it and count sways per second.'],
+    ['fn', 'Tower sway frequency f', 1, 30, 0.1, 'Hz', 'Without springs the frame is stiff; 10 Hz is only a guess. Measure it: lock the pendulum, flick the top, film it in slow motion and count sways per second.'],
     ['pendL', 'Pendulum length L', 1, 5.5, 0.1, 'cm', 'From the pivot under the top plate to the centre of the weight.'],
     ['pmass', 'Pendulum weight', 2, 15, 1, '% of tower', 'Start at 5–10 % of the swaying tower (without base and ballast).'],
     ['zp', 'Oil damping ζ', 0, 0.4, 0.01, '', '0 = no oil. Too much and the pendulum locks up.'],
@@ -1209,7 +1206,7 @@ const DESIGNS = {
     presets: ['Full design', 'No bracing', 'Core only'], disabled: [], hide: [] },
   setback: { height: 48, base: 24, mass: 300, cd: 1.1, target: [0, 26, 6], cam: [80, 42, 80], toggles: BUTTRESS_LABELS,
     presets: ['Full design', 'No bracing', 'Core only'], disabled: ['tButtress', 'tBracing', 'tCoreBracing'], hide: ['flare', 'braceLevels'] },
-  twist: { height: 21.4, base: 10, mass: 95, cd: 1.3, target: [0, 10, 0], cam: [27, 16, 33],
+  twist: { height: 17.2, base: 16, mass: 200, cd: 1.3, target: [0, 10, 0], cam: [26, 14, 31],
     toggles: ['Glass walls (paper or acetate panels)', 'X-bracing on levels 0–3', 'Tuned pendulum damper', 'Roof crown and beacon'],
     presets: ['Full design', 'No bracing or damper', 'Frame + damper only'], disabled: [], hide: ['coreWidth', 'flare', 'braceLevels'] },
 };
@@ -1227,7 +1224,7 @@ function applyDesign(d, init) {
   controls.target.set(...D.target); camera.position.set(...D.cam);
 }
 document.getElementById('design').addEventListener('change', e => { applyDesign(e.target.value); rebuild(); });
-document.getElementById('btnPush').onclick = () => { SW.x += 0.01; SW.xv = 0; SW.y = SW.x; SW.yv = 0; };
+document.getElementById('btnPush').onclick = () => { const a = SW.az; a.x += 0.01; a.xv = 0; a.y = a.x; a.yv = 0; };
 document.getElementById('btnTune').onclick = () => {
   const k = tower.userData.meta.twist.k, L = G / (2 * Math.PI * state.fn) ** 2 * 100 / k;
   setVal('pendL', Math.round(Math.min(5.5, Math.max(1, L)) * 10) / 10); rebuild();

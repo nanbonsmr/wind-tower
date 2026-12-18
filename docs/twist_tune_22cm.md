@@ -1,21 +1,19 @@
 # Twist & Tune Tower at 22 cm: scaled-down dimensions
 
-The original design is about 50 cm tall once the base and springs are added. This version keeps the same idea and the same 9 levels, but the **whole model, from the table to the top plate, is 21.4 cm tall**. That fits a printer with a 22 cm build height and an ordinary desk fan.
+The original design is about 50 cm tall once the base and springs are added. This version keeps the same idea and the same 9 levels, but the **whole model, from the table to the top plate, is 17.2 cm tall** (17.7 cm with the roof crown). That fits a printer with a 22 cm build height and an ordinary desk fan.
 
-The tower is scaled to **0.4×** (40 %). The base, springs and pendulum are re-chosen rather than scaled, because those parts have to keep working physically.
+The tower is scaled to **0.4×** (40 %). **There are no springs**: level 0 is glued straight onto a wider **16 × 16 cm** base board. The base and pendulum are re-chosen rather than scaled, because those parts have to keep working physically.
 
 ## Height stack (table → top)
 
 | Part | Thickness | Top of part above the table |
 |---|---|---|
-| Base board, 10 × 10 cm, 10 mm plywood | 1.0 cm | 1.0 cm |
-| Lower spring clamp block | 0.6 cm | 1.6 cm |
-| Two steel leaf springs, **3.0 cm free length** | 3.0 cm | 4.6 cm |
-| Upper clamp block, glued under level 0 | 0.6 cm | 5.2 cm |
-| Tower: 9 plates, 2.0 cm apart (level 0 → level 8) | 16.0 cm | 21.2 cm |
-| Top plate thickness (2 mm) | 0.2 cm | **21.4 cm** |
+| Base board, 16 × 16 cm, 10 mm plywood | 1.0 cm | 1.0 cm |
+| Tower: 9 plates, 2.0 cm apart (level 0 → level 8) | 16.0 cm | 17.0 cm |
+| Top plate thickness (2 mm) | 0.2 cm | **17.2 cm** |
+| Roof crown (optional, styled after the reference photo) | 0.5 cm | 17.7 cm |
 
-The pendulum hangs *inside* the top floors, so it adds no height. The simulator's version adds a low roof crown in the style of the reference photo (0.5 cm), which brings the total to **21.9 cm**, still under 22 cm.
+The pendulum hangs *inside* the top floors, so it adds no height. Without springs there is about 4 cm left under the 22 cm limit, so you could make the floors taller (2.5 cm apart gives 21.2 cm) if you want a more slender tower.
 
 ## Floor plates: square version (as in the original doc)
 
@@ -23,15 +21,15 @@ Plates are 2 mm thick, which is easiest to 3D-print (PLA, 0.2 mm layers, 15–20
 
 | Level | Height above level 0 (cm) | Above table (cm) | Side (cm) | Rotation | Zone |
 |---|---|---|---|---|---|
-| 8 | 16 | 21.2 | 4.0 | 120° | twist, pendulum pivot |
-| 7 | 14 | 19.2 | 4.2 | 96° | twist, open centre |
-| 6 | 12 | 17.2 | 4.4 | 72° | twist, open centre |
-| 5 | 10 | 15.2 | 4.8 | 48° | twist, open centre |
-| 4 | 8 | 13.2 | 5.0 | 24° | twist |
-| 3 | 6 | 11.2 | 5.2 | 0° | X-braced |
-| 2 | 4 | 9.2 | 5.4 | 0° | X-braced |
-| 1 | 2 | 7.2 | 5.6 | 0° | X-braced |
-| 0 | 0 | 5.2 | 5.6 | 0° | bottom plate, on the springs |
+| 8 | 16 | 17.0 | 4.0 | 120° | twist, pendulum pivot |
+| 7 | 14 | 15.0 | 4.2 | 96° | twist, open centre |
+| 6 | 12 | 13.0 | 4.4 | 72° | twist, open centre |
+| 5 | 10 | 11.0 | 4.8 | 48° | twist, open centre |
+| 4 | 8 | 9.0 | 5.0 | 24° | twist |
+| 3 | 6 | 7.0 | 5.2 | 0° | X-braced |
+| 2 | 4 | 5.0 | 5.4 | 0° | X-braced |
+| 1 | 2 | 3.0 | 5.6 | 0° | X-braced |
+| 0 | 0 | 1.0 | 5.6 | 0° | bottom plate, glued to the base |
 
 Open centres: cut a 2.4 cm hole in each plate that the pendulum thread passes through. For the 2.8 cm pendulum that is only level 7.
 
@@ -68,31 +66,30 @@ Use the same heights and columns. Each plate is a Y: three wings around a small 
 
 The Y plates are small. **Print them** rather than cutting them by hand.
 
-## Springs
+## No springs: what changes
 
-- **Material:** two **0.2 mm steel feeler-gauge blades** (about 12.7 mm wide), cut 4.2 cm long, so 3.0 cm is free and 0.6 cm is clamped at each end. Steel rulers are far too stiff at this length.
-- **Arrangement:** mount the blades side by side, parallel, so the tower sways in **one** direction only. File the cut edges.
-- **Expected sway:** a rough estimate for a 40 g tower is **about 3 Hz**. This is only an estimate; measure it (build step 9 in the original doc).
-- **If the tower flops and won't come back upright,** the springs are too soft. Shorten them slightly or use 0.25 mm blades.
-- **If it barely moves,** the springs are too stiff. Use thinner blades, or lengthen them by a few millimetres while staying under 22 cm overall.
+- **The tower is glued straight onto the base board.** Only the skewer frame and the walls flex, so the tower is much **stiffer**. It sways faster and only a little.
+- **It can sway in any direction**, not just front to back.
+- **The tuned pendulum gets harder.** A stiff frame sways fast, maybe around 10 Hz (a guess; measure it). A pendulum tuned to 10 Hz would be only **2.5 mm** long, too short to build. With a normal 2–5 cm pendulum the damper is out of tune and does very little. See the table under "Tuned pendulum".
+- **If you want the damper to work,** the tower has to sway slowly (about 2.2–4 Hz). Either put the springs back, or leave the X-bracing and walls off the twisted floors so the upper frame is softer. Then measure again.
 
 ## Ballast for the base
 
 Assumptions:
 - Same as the doc: air density 1.2 kg/m³, C_D = 1.3, safety factor 1.5.
 - Frontal area 0.070 × 0.4² = **0.0112 m²**.
-- The wind's push acts **12.7 cm above the table**: the area centroid, 7.5 cm above level 0, plus the 5.2 cm lift from the springs.
-- The **10 cm base** tips about its edge, a lever arm of 5 cm.
+- The wind's push acts **8.5 cm above the table**: the area centroid, 7.5 cm above level 0, plus the 1.0 cm base board.
+- The **16 cm base** tips about its edge, a lever arm of 8 cm.
 
 | Airflow (m/s) | Minimum total mass to not tip, tower + base + ballast (g) | Minimum mass to not slide, μ = 0.4 (g) |
 |---|---|---|
-| 3 | 31 | 20 |
-| 4 | 54 | 36 |
-| 5 | 85 | 56 |
-| 6 | 122 | 80 |
-| 7 | 167 | 109 |
+| 3 | 13 | 20 |
+| 4 | 23 | 36 |
+| 5 | 36 | 56 |
+| 6 | 51 | 80 |
+| 7 | 70 | 109 |
 
-The 10 × 10 cm plywood board weighs about 50–60 g on its own, so at low speeds little or no ballast is needed. Recalculate once you know the professor's airflow speed and your tower's real mass.
+With the wider base and no springs, **sliding now comes before tipping**. The 16 × 16 cm plywood board weighs about 150 g on its own, which is already more than every value in the table, so you need **no ballast** up to 7 m/s. Rubber feet under the board raise μ and stop sliding even sooner. Recalculate once you know the professor's airflow speed and your tower's real mass.
 
 ## Tuned pendulum
 
@@ -105,7 +102,9 @@ There is about 6 cm of room inside levels 5–8, so the pendulum can be at most 
 | 3.5 | 2.0 |
 | 4.0 | 1.6 |
 
-If the tower sways slower than about 2.2 Hz, the needed pendulum won't fit. Stiffen the springs.
+| 10 | 0.25 (too short) |
+
+If the tower sways slower than about 2.2 Hz, the needed pendulum won't fit. If it sways faster than about 5 Hz, which is likely without springs, the pendulum would be under 1 cm and won't work well.
 
 - **Weight:** 5–10 % of the swaying tower without base and ballast. For a 30–50 g tower that is **2–4 g**: an M6 nut or two or three small washers.
 - **String:** thin thread, adjustable by about 1 cm.
@@ -115,9 +114,9 @@ If the tower sways slower than about 2.2 Hz, the needed pendulum won't fit. Stif
 
 - **Experiment 5 (tuning):** test **1.5 cm, 2.8 cm and 4.5 cm** pendulums instead of 3, 6 and 12 cm.
 - **Release distance:** push the top **1 cm** instead of 2 cm, and time how long the sway takes to fall to **0.2 cm** instead of 0.5 cm.
-- **Vortex sway:** the tower is only about 5 cm wide, so vortices shed about 2.6 times per second at 1 m/s (f = St·v/D, with St ≈ 0.13 for a square). They match a 3 Hz sway at about **1.1 m/s** (0.75 m/s if St ≈ 0.2). Sweep slowly through the **lowest fan speeds**; that is where the twist and the damper should show the biggest difference.
-- **Vortices push across the wind.** The springs only let the tower sway front to back, so for the vortex test blow from the **side** (90° to the sway direction). For the push-and-release and steady-wind tests, blow along the sway direction.
-- **Fan position:** aim the fan's centre at about **13 cm above the table**, where the wind's push acts.
+- **Vortex sway:** the tower is only about 5 cm wide, so vortices shed about 2.6 times per second at 1 m/s (f = St·v/D, with St ≈ 0.13 for a square). Resonance happens at v = f·D/St: about **1.1 m/s for a 3 Hz sway, or about 3.8 m/s for 10 Hz**. Sweep slowly through the fan speeds and watch for a speed where the top suddenly shakes more.
+- **Vortices push across the wind.** Watch for side-to-side shaking, not just the lean along the wind.
+- **Fan position:** aim the fan's centre at about **8.5 cm above the table**, where the wind's push acts.
 - **Other experiments** stay the same: bracing, ballast, angle, twist (0°, 60° and 120°) and damping.
 
 ## Limits of shrinking (add to the report)
