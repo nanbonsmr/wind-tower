@@ -1,4 +1,4 @@
-# Setback Spire Tower — Wind Project
+# Twist & Tune Tower — Wind Project
 
 **Live simulator: https://nanbonsmr.github.io/wind-tower/**
 
@@ -9,7 +9,9 @@ The model is 36 cm to the roof (43.7 cm with the spire) on a 24 × 24 cm footpri
 - a glass lobby with a canopy
 - a flared crown with a glass pyramid, a spire and an aviation beacon
 
-A second design can be picked from **Building geometry → Design**: the **Setback spire tower**, in the style of the Burj Khalifa. It has three wings on a Y-shaped plan that step back in a spiral, white light bands at each setback, a telescoping top, a needle spire and a glowing podium. Its files are `export/tower_setback_spire_print_215mm.stl` and `tower_setback_spire.glb`. The design is 58.6 cm tall with the spire; the print files shrink it to 215 mm.
+**Default design: the Twist & Tune Tower**, our final design. It is a twisted glass tower styled after a twisting skyscraper photo, at the real 21.4 cm build size: a weighted base, two steel leaf springs, 9 floor plates, X-bracing on levels 0–3, a 120° twist with taper above, silver spiral corner fins, and a tuned pendulum in an oil cup under the top plate. The **Sway & tuned damper** panel simulates the sway on the springs and the pendulum as two coupled oscillators. It shows the best pendulum length, the vortex-resonance wind speed, and how fast a 1 cm push dies out with and without the damper. Use **Push top 1 cm** to watch it. Files: `export/tower_twist_tune_print_215mm.stl`, `tower_twist_tune.glb`; dimensions in `docs/twist_tune_22cm.md`.
+
+Another design can be picked from **Building geometry → Design**: the **Setback spire tower**, in the style of the Burj Khalifa. It has three wings on a Y-shaped plan that step back in a spiral, white light bands at each setback, a telescoping top, a needle spire and a glowing podium. Its files are `export/tower_setback_spire_print_215mm.stl` and `tower_setback_spire.glb`. The design is 58.6 cm tall with the spire; the print files shrink it to 215 mm.
 
 The simulator also has a landscaped plaza and a **Day/Night view**, where the windows, sky garden and fins light up.
 
@@ -17,6 +19,7 @@ The simulator also has a landscaped plaza and a **Day/Night view**, where the wi
 web/index.html                 interactive 3D wind simulator (physics + 3D + chart + trial log + STL/GLB download)
 blender/build_tower.py         Blender script: builds the simplified hand-build version (same buttress curve) and exports STL/GLB
 export/                        ready-made files
+  tower_twist_tune_print_215mm.stl      <- Twist & Tune Tower, 215 mm tall (98 % scale, our final design)
   tower_setback_spire_print_215mm.stl   <- Burj-style tower, 215 mm tall (37 % scale)
   tower_full_design_print_215mm.stl     <- buttressed tower, 215 mm tall (49 % scale)
   tower_no_bracing_*.stl, tower_core_only_*.stl   comparison models, same scale

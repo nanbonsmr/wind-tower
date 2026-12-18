@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Setback Spire Tower — Wind Load Simulator</title>
+<title>Twist &amp; Tune Tower — Wind Load Simulator</title>
 <meta name="claude:search" content="Interactive 3D wind-load simulator for a model tower with flared buttresses and X-bracing, built for a physics class project. Adjust wind speed and direction, mass, drag coefficient and friction, and watch the model slide or tip over while torques and critical wind speeds update. Includes a drag-force chart, a trial log with CSV export and a printable STL download.">
 <style>#msg{color:var(--text-secondary);font-size:12px;max-width:260px}select{background:var(--surface-3);color:var(--text-primary);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit}</style>
 <style>
@@ -103,7 +103,7 @@
 <div id="app">
   <header>
     <div>
-      <h1>Setback Spire Tower — Wind Load Simulator</h1>
+      <h1>Twist &amp; Tune Tower — Wind Load Simulator</h1>
       <div class="sub">SIT Physics 1 · Project: Design a Model Building to Withstand Wind · model units: cm</div>
     </div>
     <div class="spacer"></div>
@@ -149,18 +149,31 @@
       <div class="ctl"><label for="design">Design</label><span></span>
         <select id="design" style="grid-column:1/-1">
           <option value="buttress">Aerodynamic buttressed tower (our drawing)</option>
-          <option value="setback" selected>Setback spire tower (Burj Khalifa style, Y-plan)</option>
+          <option value="setback">Setback spire tower (Burj Khalifa style, Y-plan)</option>
+          <option value="twist" selected>Twist &amp; Tune Tower (twisted glass, springs + tuned damper)</option>
         </select></div>
-      <label class="toggle"><input type="checkbox" id="tButtress" checked> Flared buttresses + foundation pads</label>
-      <label class="toggle"><input type="checkbox" id="tBracing" checked> X-bracing (buttress ↔ core)</label>
-      <label class="toggle"><input type="checkbox" id="tCoreBracing" checked> X-bracing on core faces</label>
-      <label class="toggle"><input type="checkbox" id="tSpire" checked> Spire and aviation beacon</label>
+      <label class="toggle"><input type="checkbox" id="tButtress" checked> <span id="lButtress">Flared buttresses + foundation pads</span></label>
+      <label class="toggle"><input type="checkbox" id="tBracing" checked> <span id="lBracing">X-bracing (buttress ↔ core)</span></label>
+      <label class="toggle"><input type="checkbox" id="tCoreBracing" checked> <span id="lCoreBracing">X-bracing on core faces</span></label>
+      <label class="toggle"><input type="checkbox" id="tSpire" checked> <span id="lSpire">Spire and aviation beacon</span></label>
       <div class="presets">
         <button id="pFull">Full design</button>
         <button id="pNoBrace">No bracing</button>
         <button id="pCore">Core only</button>
       </div>
-      <div class="note">The simulator treats the building as a rigid body, so bracing changes only the area facing the wind. You can only measure what bracing does for stiffness and sway by testing the real model.</div>
+      <div class="note" id="rigidNote">The simulator treats the building as a rigid body, so bracing changes only the area facing the wind. You can only measure what bracing does for stiffness and sway by testing the real model.</div>
+    </section>
+
+    <section id="swaySection">
+      <h2>Sway &amp; tuned damper</h2>
+      <div id="swayControls"></div>
+      <div class="presets">
+        <button id="btnPush">Push top 1 cm and let go</button>
+        <button id="btnTune">Tune pendulum to f</button>
+      </div>
+      <div class="results" id="swayOut"></div>
+      <div class="formula" id="swayLive"></div>
+      <div class="note">The springs let the tower sway front to back only (along the 0° wind). Wind from the front pushes it along that line. Vortices push <b>across</b> the wind, so to see vortex sway, blow from the side (90°) at low speed. The sway is drawn 4× larger so you can see it. Measure f on the real model, then press "Tune pendulum to f".</div>
     </section>
 
     <section>
@@ -221,6 +234,7 @@ function buildTower(THREE, opts) {
     braceLevels: 4,    // number of X-brace panels between buttress and core
     buttresses: true, bracing: true, coreBracing: true, spire: true,
     foundationH: 1.2, padSize: 5,
+    walls: true, damper: true, pendulumL: 2.8,   // Twist & Tune design only
   }, opts || {});
   const H = p.height, B = p.base, c = p.coreWidth, f = p.foundationH, pad = p.padSize;
   const coreTop = H - 3;
@@ -269,7 +283,7 @@ function buildTower(THREE, opts) {
     for (let i = 0; i < points.length; i++) {
       const a = points[Math.max(0, i - 1)], b = points[Math.min(last, i + 1)];
       const T = b.clone().sub(a).normalize();
-      const s = sideHint ? sideHint.clone() : new THREE.Vector3().crossVectors(T, up);
+      const s = typeof sideHint === 'function' ? sideHint(points[i]) : sideHint ? sideHint.clone() : new THREE.Vector3().crossVectors(T, up);
       if (s.lengthSq() < 1e-8) s.set(1, 0, 0);
       s.sub(T.clone().multiplyScalar(s.dot(T))).normalize();
       const n = new THREE.Vector3().crossVectors(s, T).normalize();
@@ -371,6 +385,194 @@ function buildTower(THREE, opts) {
       top = H + sh;
     }
     group.userData.meta = { height: top, footprintHalf: R, footprint: hexPts, params: p };
+    return group;
+  }
+
+  // ================= Design 3: Twist & Tune Tower (twisted glass tower on leaf springs, tuned pendulum damper) =================
+  // Drawn at the real 21.4 cm build size (docs/twist_tune_22cm.md); the Height slider scales the whole model.
+  if (p.design === 'twist') {
+    group.name = 'TwistTuneTower';
+    const k = H / 21.4;
+    const hasDoc = typeof document !== 'undefined';
+    const tex = (lit) => {
+      if (!hasDoc) return null;
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+      const g = cv.getContext('2d');
+      if (!lit) {
+        const gr = g.createLinearGradient(0, 0, 256, 0);
+        gr.addColorStop(0, '#132338'); gr.addColorStop(0.5, '#2d4d73'); gr.addColorStop(1, '#132338');
+        g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+        for (let y = 0; y < 256; y += 16) { g.fillStyle = 'rgba(214,226,242,0.55)'; g.fillRect(0, y, 256, 1); }   // floor lines
+        for (let x = 0; x < 256; x += 32) { g.fillStyle = 'rgba(160,185,215,0.35)'; g.fillRect(x, 0, 1, 256); } // mullions
+      } else {
+        g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
+        let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        for (let y = 0; y < 256; y += 16) { g.fillStyle = 'rgba(255,232,190,0.35)'; g.fillRect(0, y, 256, 2); }
+        for (let x = 0; x < 256; x += 16) for (let y = 0; y < 256; y += 16)
+          if (rnd() < 0.16) { g.fillStyle = rnd() < 0.7 ? '#ffcf8a' : '#e4eeff'; g.fillRect(x + 2, y + 4, 12, 9); }
+      }
+      const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      return t;
+    };
+    const glassSkin = M({ name: 'TwistGlass', color: hasDoc ? 0x6f86a3 : 0x22405f, map: tex(false), roughness: 0.06, metalness: 0.85, envMapIntensity: 0.8,
+      emissive: 0xffffff, emissiveMap: tex(true), emissiveIntensity: 0, transparent: true, opacity: 0.9 });
+    const fin = M({ name: 'Fin', color: 0xeef2f7, roughness: 0.22, metalness: 0.9, emissive: 0xfff1d6, emissiveIntensity: 0 });
+    const slab = M({ name: 'Slab', color: 0xf5f5f2, roughness: 0.45, metalness: 0.1 });
+    const wood = M({ name: 'Wood', color: 0xc49a6c, roughness: 0.7 });
+    const braceM = M({ name: 'Brace', color: 0x2f7fdc, roughness: 0.4, metalness: 0.3 });
+    const springM = M({ name: 'SpringSteel', color: 0xa3adb8, roughness: 0.22, metalness: 0.95 });
+    const nutM = M({ name: 'Damper', color: 0xd9ab3f, roughness: 0.3, metalness: 0.9, emissive: 0xffb347, emissiveIntensity: 0 });
+    const cupM = M({ name: 'OilCup', color: 0x6b4316, roughness: 0.15, metalness: 0.2 });
+
+    const mk = (parent, geom, mat, name, part) => {
+      const m = new THREE.Mesh(geom, mat); m.name = name; m.userData.part = part; parent.add(m); return m;
+    };
+    const bx = (parent, w, h, d, x, y, z, mat, name, part) => {
+      const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return mk(parent, g, mat, name, part);
+    };
+    const rod = (parent, a, b, w, t, mat, name, part) => mk(parent, sweepRect([a, b], w, t), mat, name, part);
+
+    // ---- dimensions of the 21.4 cm build (cm)
+    const baseT = 1.0, clampT = 0.6, springL = 3.0, gap = 2.0, plateT = 0.2;
+    const sides = [5.6, 5.6, 5.4, 5.2, 5.0, 4.8, 4.4, 4.2, 4.0];
+    const rots = [0, 0, 0, 0, 24, 48, 72, 96, 120].map(d => d * Math.PI / 180);
+    const y0 = baseT + 2 * clampT + springL;          // 5.2: underside of level 0
+    const lvY = i => y0 + i * gap;                    // underside of plate i
+    const pivotY = baseT + clampT;                    // springs bend from here
+    const Lp = Math.min(5.5, Math.max(1, p.pendulumL || 2.8));
+    const bobY = lvY(8) - Lp;
+    const Bk = B / k;                                 // base board keeps the real width set by the Base slider
+
+    const root = new THREE.Group(); root.name = 'Model'; root.scale.setScalar(k); group.add(root);
+    // static part: base board and lower clamp
+    bx(root, Bk, baseT, Bk, 0, baseT / 2, 0, wood, 'Base_Board', 'foundation');
+    bx(root, 3.0, clampT, 1.4, 0, baseT + clampT / 2, 0, slab, 'Clamp_Lower', 'foundation');
+    // swaying part, rotated about the bottom of the springs
+    const sway = new THREE.Group(); sway.name = 'Sway'; sway.position.y = pivotY; root.add(sway);
+    const T = new THREE.Group(); T.position.y = -pivotY; sway.add(T);
+    for (const sx of [-0.85, 0.85])
+      bx(T, 1.27, springL + 0.4, 0.06, sx, pivotY + springL / 2, 0, springM, 'Leaf_Spring_' + (sx < 0 ? 'L' : 'R'), 'springs');
+    bx(T, 3.0, clampT, 1.4, 0, pivotY + springL + clampT / 2, 0, slab, 'Clamp_Upper', 'springs');
+
+    // rounded-square outline of a plate, counter-clockwise seen from above
+    const RS = 5;                                     // segments per corner arc
+    const outline = (side, rot, inset = 0) => {
+      const s = side / 2 - inset, rr = 0.14 * side, pts = [];
+      const cs = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+      for (let c = 0; c < 4; c++) {
+        const cx = cs[c][0] * (s - rr), cz = cs[c][1] * (s - rr);
+        for (let j = 0; j <= RS; j++) {
+          const a = (c * 90 + j * 90 / RS) * Math.PI / 180;
+          const x = cx + rr * Math.cos(a), z = cz + rr * Math.sin(a);
+          pts.push([x * Math.cos(rot) + z * Math.sin(rot), -x * Math.sin(rot) + z * Math.cos(rot)]);
+        }
+      }
+      return pts;
+    };
+    const cornerPt = (i, c, out = 0) => {           // middle of corner arc c of plate i
+      const s = sides[i] / 2, rr = 0.14 * sides[i], d = (s - rr) * Math.SQRT2 + rr + out;
+      const a = (45 + c * 90) * Math.PI / 180, x = d * Math.cos(a), z = d * Math.sin(a), r = rots[i];
+      return [x * Math.cos(r) + z * Math.sin(r), -x * Math.sin(r) + z * Math.cos(r)];
+    };
+
+    // floor plates (open centre where the pendulum string passes through)
+    for (let i = 0; i <= 8; i++) {
+      const sh = new THREE.Shape(), o = outline(sides[i], 0);
+      o.forEach(([x, z], j) => (j ? sh.lineTo(x, -z) : sh.moveTo(x, -z)));
+      const needsHole = p.damper && i < 8 && lvY(i) + plateT > bobY - 0.4;
+      if (needsHole) { const hole = new THREE.Path(); hole.absarc(0, 0, 1.2, 0, Math.PI * 2, true); sh.holes.push(hole); }
+      const g = new THREE.ExtrudeGeometry(sh, { depth: plateT, bevelEnabled: false, curveSegments: 24 });
+      g.rotateX(-Math.PI / 2); g.rotateY(rots[i]); g.translate(0, lvY(i), 0);
+      mk(T, g, slab, 'Level_' + i, 'floors');
+    }
+
+    // glass walls: ruled surfaces between neighbouring plates (straight lines, like paper or acetate panels)
+    if (p.walls) {
+      const pos = [], uv = [], N = 4 * (RS + 1), rows = [];
+      for (let i = 0; i < 8; i++) {
+        const A = outline(sides[i], rots[i], 0.08), Bo = outline(sides[i + 1], rots[i + 1], 0.08), sub = i < 3 ? 2 : 8;
+        for (let r = 0; r <= sub; r++) {
+          if (i > 0 && r === 0) continue;
+          const t = r / sub;
+          rows.push({ y: lvY(i) + plateT + t * gap, pts: A.map((a, j) => [a[0] + (Bo[j][0] - a[0]) * t, a[1] + (Bo[j][1] - a[1]) * t]) });
+        }
+      }
+      rows[0].y = lvY(0) + plateT; rows[rows.length - 1].y = lvY(8);
+      const per = rows.map(rw => { const acc = [0]; for (let j = 1; j <= N; j++) { const a = rw.pts[j - 1], b = rw.pts[j % N]; acc.push(acc[j - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); } return acc; });
+      const P3 = (r, j) => [rows[r].pts[j % N][0], rows[r].y, rows[r].pts[j % N][1]];
+      const U = (r, j) => [per[r][j] / 4, rows[r].y / 6.4];
+      const tri = (a, b, c, ua, ub, uc) => { pos.push(...a, ...b, ...c); uv.push(...ua, ...ub, ...uc); };
+      for (let r = 0; r < rows.length - 1; r++) for (let j = 0; j < N; j++) {
+        const a = P3(r, j), b = P3(r, j + 1), c = P3(r + 1, j + 1), d = P3(r + 1, j);
+        tri(a, c, b, U(r, j), U(r + 1, j + 1), U(r, j + 1)); tri(a, d, c, U(r, j), U(r + 1, j), U(r + 1, j + 1));
+      }
+      for (const [r, up] of [[0, false], [rows.length - 1, true]]) {   // caps, so the skin is a closed solid for printing
+        const cy = rows[r].y, ctr = [0, cy, 0];
+        for (let j = 0; j < N; j++) {
+          const a = P3(r, j), b = P3(r, j + 1);
+          if (up) tri(ctr, b, a, [0, 0], [0, 0], [0, 0]); else tri(ctr, a, b, [0, 0], [0, 0], [0, 0]);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.computeVertexNormals();
+      mk(T, g, glassSkin, 'Glass_Walls', 'walls');
+    }
+
+    // corner columns, finished as silver fins that follow the twist (one straight piece per floor, like the skewers)
+    const radial = P => new THREE.Vector3(P.x, 0, P.z).normalize();
+    for (let c = 0; c < 4; c++) {
+      const pts = [];
+      for (let i = 0; i <= 8; i++) {
+        const [x, z] = cornerPt(i, c, 0.05);
+        if (i === 0) pts.push(V(x, lvY(0), z));
+        pts.push(V(x, lvY(i) + plateT / 2, z));
+        if (i === 8) pts.push(V(x, lvY(8) + plateT, z));
+      }
+      mk(T, sweepRect(pts, 0.34, 0.14, radial), fin, 'Column_Fin_' + c, 'columns');
+    }
+
+    // X-bracing on all four faces of levels 0-3
+    if (p.bracing) for (let i = 0; i < 3; i++) for (let c = 0; c < 4; c++) {
+      const c2 = (c + 1) % 4, ya = lvY(i) + plateT, yb = lvY(i + 1);
+      const a0 = cornerPt(i, c, 0.1), a1 = cornerPt(i, c2, 0.1), b0 = cornerPt(i + 1, c, 0.1), b1 = cornerPt(i + 1, c2, 0.1);
+      rod(T, V(a0[0], ya, a0[1]), V(b1[0], yb, b1[1]), 0.1, 0.1, braceM, `XBrace_L${i}_F${c}_a`, 'bracing');
+      rod(T, V(a1[0], ya, a1[1]), V(b0[0], yb, b0[1]), 0.1, 0.1, braceM, `XBrace_L${i}_F${c}_b`, 'bracing');
+    }
+
+    // tuned pendulum: an M6 nut on a thread, hanging under the top plate and dipping into an oil cup
+    if (p.damper) {
+      const arm = new THREE.Group(); arm.name = 'PendulumArm'; arm.position.set(0, lvY(8), 0); T.add(arm);
+      bx(arm, 0.05, Lp, 0.05, 0, -Lp / 2, 0, springM, 'Pendulum_Thread', 'damper');
+      const nut = new THREE.CylinderGeometry(0.42, 0.42, 0.42, 6); nut.translate(0, -Lp, 0); mk(arm, nut, nutM, 'Pendulum_Weight', 'damper');
+      let j = 7; while (j > 0 && lvY(j) + plateT > bobY - 0.3) j--;
+      const cupBase = lvY(j) + plateT, cupH = Math.max(0.4, bobY + 0.05 - cupBase);
+      const cup = new THREE.CylinderGeometry(0.9, 0.8, cupH, 24); cup.translate(0, cupBase + cupH / 2, 0);
+      mk(T, cup, cupM, 'Oil_Cup', 'damper');
+    }
+
+    // roof crown like the photo: a frame with two small crane arms and a beacon
+    let top = lvY(8) + plateT;
+    if (p.spire) {
+      const yR = top, hc = 0.3;            // kept low so the whole model stays under 22 cm
+      const cp = [0, 1, 2, 3].map(c => cornerPt(8, c, -0.35));
+      cp.forEach((q, c) => rod(T, V(q[0], yR, q[1]), V(q[0], yR + hc, q[1]), 0.12, 0.12, fin, 'Crown_Post_' + c, 'crown'));
+      cp.forEach((q, c) => { const r = cp[(c + 1) % 4]; rod(T, V(q[0], yR + hc, q[1]), V(r[0], yR + hc, r[1]), 0.12, 0.12, fin, 'Crown_Ring_' + c, 'crown'); });
+      for (const c of [0, 2]) {
+        const q = cp[c], mast = V(q[0] * 0.6, yR, q[1] * 0.6);
+        rod(T, mast, mast.clone().setY(yR + hc + 0.2), 0.1, 0.1, fin, 'Crane_Mast_' + c, 'crown');
+        rod(T, mast.clone().setY(yR + hc + 0.15), V(-q[1] * 0.9, yR + hc + 0.15, q[0] * 0.9), 0.08, 0.08, fin, 'Crane_Jib_' + c, 'crown');
+      }
+      const s = new THREE.SphereGeometry(0.18, 12, 10); s.translate(0, yR + hc + 0.02, 0); mk(T, s, mats.beacon, 'Aviation_Beacon', 'crown');
+      top = yR + hc + 0.2;
+    }
+
+    const h = B / 2;
+    group.userData.meta = {
+      height: top * k, footprintHalf: h, footprint: [[h, h], [-h, h], [-h, -h], [h, -h]], params: p,
+      twist: { k, pivotY: pivotY * k, topY: (lvY(8) + plateT) * k, Lp: Lp * k, D: 4.9 * k, springTop: (pivotY + springL) * k },
+    };
     return group;
   }
 
@@ -501,9 +703,10 @@ function buildTower(THREE, opts) {
 
 // ---------------------------------------------------------------- state
 const state = {
-  wind: 3, dir: 0, mass: 300, ballast: 0, cd: 1.1, mu: 0.4, anchored: false,
-  height: 48, base: 24, coreWidth: 9, flare: 2.2, braceLevels: 4,
-  buttresses: true, bracing: true, coreBracing: true, spire: true, night: false, design: "setback",
+  wind: 3, dir: 0, mass: 95, ballast: 0, cd: 1.3, mu: 0.4, anchored: false,
+  height: 21.4, base: 10, coreWidth: 9, flare: 2.2, braceLevels: 4,
+  fn: 3.0, pendL: 2.8, pmass: 8, zp: 0.12,          // Twist & Tune: sway frequency (Hz), pendulum length (cm), mass (%), oil damping
+  buttresses: true, bracing: true, coreBracing: true, spire: true, night: false, design: "twist",
 };
 const RHO = 1.2, G = 9.81;
 
@@ -615,7 +818,7 @@ function applyTheme() {
   pMat.color.set(n ? 0x9fd0ff : 0x2f6fbf);
   if (tower) tower.traverse(o => {
     if (!o.isMesh) return;
-    const m = o.material, glow = { Glass: 0.3, SkyGarden: 0.5, Rib: 0.5, DarkGlass: 0.6, Facade: 0.45, Band: 0.35, Podium: 0.6 }[m.name];
+    const m = o.material, glow = { Glass: 0.3, SkyGarden: 0.5, Rib: 0.5, DarkGlass: 0.6, Facade: 0.45, Band: 0.35, Podium: 0.6, TwistGlass: 0.55, Fin: 0.5, Damper: 0.4 }[m.name];
     if (glow !== undefined) m.emissiveIntensity = n ? glow : 0;
   });
   document.getElementById('btnNight').textContent = n ? 'Day view' : 'Night view';
@@ -705,11 +908,13 @@ function rebuild() {
     height: state.height, base: state.base, coreWidth: state.coreWidth, flare: state.flare,
     braceLevels: state.braceLevels, buttresses: state.buttresses, bracing: state.bracing, coreBracing: state.coreBracing,
     spire: state.spire, design: state.design,
+    walls: state.buttresses, damper: state.coreBracing, pendulumL: state.pendL,
   });
   tower.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.layers.enable(1); } });
   holder.add(tower);
   applyTheme();
   updateStlLabels();
+  swayRebuilt();
   resetFall();
   measureSilhouette();
   update();
@@ -770,6 +975,7 @@ function update() {
   placeFan();
   drawChart();
   updateTable();
+  updateSwayInfo();
 }
 
 // ---------------------------------------------------------------- animation of failure
@@ -791,20 +997,23 @@ function applyPose() {
 
 function placeFan() {
   const d = fanDir();
-  fan.position.set(d.x * 48, 0, d.z * 48);
+  const small = state.design === 'twist', fd = small ? 24 : 48;   // the Twist & Tune model is much smaller
+  fan.scale.setScalar(small ? 0.55 : 1); pMat.size = small ? 0.16 : 0.55;
+  fan.position.set(d.x * fd, 0, d.z * fd);
   fan.lookAt(0, 0, 0);
   const w = windDir();
   const show = R.FD > 1e-4 && animMode === 'stable';
   dragArrow.visible = weightArrow.visible = cpMarker.visible = show;
-  const len = Math.min(30, 6 + R.FD * 25);
+  const as = small ? 0.4 : 1, len = as * Math.min(30, 6 + R.FD * 25);
+  cpMarker.scale.setScalar(as);
   const faceDist = tower.userData.meta.footprintHalf;
   const tip = w.clone().multiplyScalar(-faceDist * 0.55).setY(sil.hcp);
   dragArrow.setDirection(w);
-  dragArrow.setLength(len, 3, 2);
+  dragArrow.setLength(len, 3 * as, 2 * as);
   dragArrow.position.copy(tip.clone().sub(w.clone().multiplyScalar(len)));
   cpMarker.position.copy(tip);
   weightArrow.position.set(0, state.height * 0.42, 0);
-  weightArrow.setLength(Math.min(20, 4 + R.m * 10), 3, 2);
+  weightArrow.setLength(as * Math.min(20, 4 + R.m * 10), 3 * as, 2 * as);
 }
 
 // ---------------------------------------------------------------- wind particles
@@ -842,6 +1051,79 @@ function updateParticles(dt, time) {
   pGeo.attributes.position.needsUpdate = true;
 }
 
+// ---------------------------------------------------------------- Twist & Tune: sway on the springs + tuned pendulum
+// Two coupled oscillators, per unit mass of the swaying tower (SI units). x = sway at the top plate, y = pendulum weight.
+//   x'' = -wt² x - 2 ζt wt x' + μ (wp² (y-x) + 2 ζp wp (y'-x')) + F/m
+//   y'' = -(wp² (y-x) + 2 ζp wp (y'-x'))          wp = √(g/L)
+const SW = { x: 0, xv: 0, y: 0, yv: 0, t: 0, env: 0, lean: 0 };
+const ST = 0.13, CL = 0.3, ZT = 0.012, VIS = 4;   // Strouhal number of a square, assumed lift coefficient, tower damping, drawing scale
+const swayKeys = new Set(['fn', 'pmass', 'zp']);
+let swayObj = null, armObj = null, swayTimer = 0;
+function swayP() {
+  const tw = tower.userData.meta.twist, L = tw.Lp / 100;
+  return { wt: 2 * Math.PI * state.fn, wp: Math.sqrt(G / L), mu: state.coreBracing ? state.pmass / 100 : 0, zp: state.zp, L,
+           h: (tw.topY - tw.pivotY) / 100, D: tw.D / 100, m: 0.45 * state.mass / 1000, pivot: tw.pivotY };
+}
+function swayStep(p, F, dt) {
+  const rel = SW.y - SW.x, relv = SW.yv - SW.xv;
+  const pend = p.wp * p.wp * rel + 2 * p.zp * p.wp * relv;
+  const ax = -p.wt * p.wt * SW.x - 2 * ZT * p.wt * SW.xv + p.mu * pend + F;
+  const ay = p.mu > 0 ? -pend : ax;
+  SW.xv += ax * dt; SW.yv += ay * dt; SW.x += SW.xv * dt; SW.y += SW.yv * dt;
+}
+// seconds until a 1 cm push at the top has died down to 2 mm
+function decayTime(withDamper) {
+  const p = Object.assign(swayP(), withDamper ? {} : { mu: 0 }), save = { ...SW };
+  Object.assign(SW, { x: 0.01, xv: 0, y: 0.01, yv: 0 });
+  let last = 0; const dt = 0.0005;
+  for (let t = 0; t < 30; t += dt) { swayStep(p, 0, dt); if (Math.abs(SW.x) > 0.002) last = t; }
+  Object.assign(SW, save);
+  return last >= 29.9 ? '> 30 s' : last.toFixed(1) + ' s';
+}
+function swayForce(p, t) {          // wind force along the sway line (z), per kg of swaying tower
+  if (!R.A) return 0;
+  const w = windDir(), c = new THREE.Vector3(w.z, 0, -w.x);
+  const q = 0.5 * RHO * state.wind ** 2 * R.A;
+  const phi = Math.min(1, Math.max(0, (sil.hcp - p.pivot) / (p.h * 100)));   // share of the push felt at the top
+  const fs = ST * state.wind / p.D;
+  const along = q * state.cd * phi * (1 + 0.1 * Math.sin(4 * Math.PI * fs * t));
+  const across = q * CL * phi * Math.sin(2 * Math.PI * fs * t);
+  return (along * w.z + across * c.z) / p.m;
+}
+function swayRebuilt() {
+  swayObj = tower.getObjectByName('Sway'); armObj = tower.getObjectByName('PendulumArm');
+  Object.assign(SW, { x: 0, xv: 0, y: 0, yv: 0, env: 0 });
+  if (state.design === 'twist') updateSwayInfo();
+}
+function updateSwayInfo() {
+  if (state.design !== 'twist' || !tower || !tower.userData.meta.twist) return;
+  const p = swayP(), Lopt = G / (p.wt * p.wt) * 100, fp = p.wp / (2 * Math.PI);
+  const fs = ST * state.wind / p.D, vr = state.fn * p.D / ST;
+  const row = (k, v) => `<div class="k">${k}</div><div class="v">${v}</div>`;
+  document.getElementById('swayOut').innerHTML =
+    row('Best pendulum length g/(2πf)²', fmt(Lopt, 1) + ' cm') +
+    row('Your pendulum swings at', state.coreBracing ? fmt(fp, 2) + ' Hz' : 'no damper') +
+    row('Vortex shedding now f<sub>s</sub> = St·v/D', fmt(fs, 2) + ' Hz') +
+    row('Vortex resonance at wind speed', fmt(vr, 2) + ' m/s') +
+    row('1 cm push dies to 2 mm: pendulum locked', decayTime(false)) +
+    row('… with your damper', state.coreBracing ? '<b>' + decayTime(true) + '</b>' : '—');
+}
+function swayTick(dt) {
+  if (state.design !== 'twist' || !swayObj) return;
+  const p = swayP(), n = Math.ceil(dt / 0.0005), h = dt / n;
+  for (let i = 0; i < n; i++) { SW.t += h; swayStep(p, swayForce(p, SW.t), h); }
+  const lean = swayForce(p, 0) === 0 ? 0 : (0.5 * RHO * state.wind ** 2 * R.A * state.cd * Math.min(1, Math.max(0, (sil.hcp - p.pivot) / (p.h * 100))) * windDir().z) / p.m / (p.wt * p.wt);
+  SW.env = Math.max(Math.abs(SW.x - lean), SW.env * Math.exp(-dt / 0.6));
+  const th = VIS * SW.x / p.h;
+  swayObj.rotation.x = th;
+  if (armObj) armObj.rotation.x = -Math.max(-0.7, Math.min(0.7, VIS * (SW.y - SW.x) / p.L)) - th;
+  if ((swayTimer += dt) > 0.2) {
+    swayTimer = 0;
+    document.getElementById('swayLive').innerHTML =
+      `Sway at the top now: <b>±${fmt(SW.env * 1000, 1)} mm</b> &nbsp;·&nbsp; steady lean from the wind: ${fmt(Math.abs(lean) * 1000, 1)} mm`;
+  }
+}
+
 // ---------------------------------------------------------------- loop
 const clock = new THREE.Clock();
 function resize() {
@@ -861,6 +1143,7 @@ function loop() {
   } else if (animMode === 'slide' && slide < 30) {
     slide = Math.min(30, slide + dt * (state.wind - R.vSlide + 0.5) * 6); applyPose();
   }
+  swayTick(dt);
   controls.update();
   const beacon = tower && tower.getObjectByName('Aviation_Beacon');
   if (beacon) beacon.material.emissiveIntensity = state.night ? (Math.sin(t * 4) > 0.3 ? 2.5 : 0.3) : 1.5;
@@ -881,14 +1164,20 @@ const sliders = {
     ['mu', 'Friction coefficient μ (base ↔ table)', 0.1, 1.0, 0.01, '', 'Measure it by tilting the table until the model slides: μ = tan θ.'],
   ],
   geoControls: [
-    ['height', 'Height H', 20, 48, 1, 'cm'],
-    ['base', 'Base width b', 12, 32, 1, 'cm'],
+    ['height', 'Height H', 20, 48, 0.1, 'cm'],
+    ['base', 'Base width b', 8, 32, 1, 'cm'],
     ['coreWidth', 'Core width', 6, 12, 0.5, 'cm'],
     ['flare', 'Buttress flare exponent', 1, 3.5, 0.1, '', 'Higher = the flare is concentrated closer to the ground.'],
     ['braceLevels', 'Brace panels', 2, 6, 1, ''],
   ],
+  swayControls: [
+    ['fn', 'Tower sway frequency f', 1, 6, 0.1, 'Hz', 'Measure it: lock the pendulum, push the top, film it and count sways per second.'],
+    ['pendL', 'Pendulum length L', 1, 5.5, 0.1, 'cm', 'From the pivot under the top plate to the centre of the weight.'],
+    ['pmass', 'Pendulum weight', 2, 15, 1, '% of tower', 'Start at 5–10 % of the swaying tower (without base and ballast).'],
+    ['zp', 'Oil damping ζ', 0, 0.4, 0.01, '', '0 = no oil. Too much and the pendulum locks up.'],
+  ],
 };
-const geoKeys = new Set(['height', 'base', 'coreWidth', 'flare', 'braceLevels']);
+const geoKeys = new Set(['height', 'base', 'coreWidth', 'flare', 'braceLevels', 'pendL']);
 const outputs = {};
 let rebuildTimer = null;
 for (const [cid, list] of Object.entries(sliders)) {
@@ -906,6 +1195,7 @@ for (const [cid, list] of Object.entries(sliders)) {
       state[key] = parseFloat(inp.value); out.textContent = state[key] + ' ' + unit;
       if (geoKeys.has(key)) { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 60); }
       else if (key === 'dir') { resetFall(); measureSilhouette(); update(); }
+      else if (swayKeys.has(key)) updateSwayInfo();
       else update();
     });
   }
@@ -913,14 +1203,35 @@ for (const [cid, list] of Object.entries(sliders)) {
 function setVal(key, v) { state[key] = v; const o = outputs[key]; if (o) { o.inp.value = v; o.out.textContent = v + ' ' + o.unit; } }
 document.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => { setVal('dir', +b.dataset.dir); resetFall(); measureSilhouette(); update(); }));
 const tb = { tButtress: 'buttresses', tBracing: 'bracing', tCoreBracing: 'coreBracing', tSpire: 'spire' };
-document.getElementById('design').addEventListener('change', e => {
-  state.design = e.target.value;
-  setVal('height', state.design === 'setback' ? 48 : 36);
-  for (const id of ['tButtress', 'tBracing', 'tCoreBracing']) document.getElementById(id).disabled = state.design === 'setback';
-  controls.target.set(0, state.design === 'setback' ? 26 : 18, 6);
-  if (state.design === 'setback') camera.position.set(80, 42, 80); else camera.position.set(64, 34, 58);
-  rebuild();
-});
+const BUTTRESS_LABELS = ['Flared buttresses + foundation pads', 'X-bracing (buttress ↔ core)', 'X-bracing on core faces', 'Spire and aviation beacon'];
+const DESIGNS = {
+  buttress: { height: 36, base: 24, mass: 300, cd: 1.1, target: [0, 18, 6], cam: [64, 34, 58], toggles: BUTTRESS_LABELS,
+    presets: ['Full design', 'No bracing', 'Core only'], disabled: [], hide: [] },
+  setback: { height: 48, base: 24, mass: 300, cd: 1.1, target: [0, 26, 6], cam: [80, 42, 80], toggles: BUTTRESS_LABELS,
+    presets: ['Full design', 'No bracing', 'Core only'], disabled: ['tButtress', 'tBracing', 'tCoreBracing'], hide: ['flare', 'braceLevels'] },
+  twist: { height: 21.4, base: 10, mass: 95, cd: 1.3, target: [0, 10, 0], cam: [27, 16, 33],
+    toggles: ['Glass walls (paper or acetate panels)', 'X-bracing on levels 0–3', 'Tuned pendulum damper', 'Roof crown and beacon'],
+    presets: ['Full design', 'No bracing or damper', 'Frame + damper only'], disabled: [], hide: ['coreWidth', 'flare', 'braceLevels'] },
+};
+function applyDesign(d, init) {
+  const D = DESIGNS[d]; state.design = d;
+  if (!init) { setVal('height', D.height); setVal('base', D.base); setVal('mass', D.mass); setVal('cd', D.cd); }
+  ['Buttress', 'Bracing', 'CoreBracing', 'Spire'].forEach((n, i) => {
+    document.getElementById('l' + n).textContent = D.toggles[i];
+    document.getElementById('t' + n).disabled = D.disabled.includes('t' + n);
+  });
+  ['pFull', 'pNoBrace', 'pCore'].forEach((id, i) => { document.getElementById(id).textContent = D.presets[i]; });
+  for (const key of ['coreWidth', 'flare', 'braceLevels']) outputs[key].inp.parentElement.style.display = D.hide.includes(key) ? 'none' : '';
+  document.getElementById('swaySection').style.display = d === 'twist' ? '' : 'none';
+  document.getElementById('rigidNote').style.display = d === 'twist' ? 'none' : '';
+  controls.target.set(...D.target); camera.position.set(...D.cam);
+}
+document.getElementById('design').addEventListener('change', e => { applyDesign(e.target.value); rebuild(); });
+document.getElementById('btnPush').onclick = () => { SW.x += 0.01; SW.xv = 0; SW.y = SW.x; SW.yv = 0; };
+document.getElementById('btnTune').onclick = () => {
+  const k = tower.userData.meta.twist.k, L = G / (2 * Math.PI * state.fn) ** 2 * 100 / k;
+  setVal('pendL', Math.round(Math.min(5.5, Math.max(1, L)) * 10) / 10); rebuild();
+};
 document.getElementById('btnNight').onclick = () => { state.night = !state.night; applyTheme(); };
 for (const [id, key] of Object.entries(tb)) document.getElementById(id).addEventListener('change', e => { state[key] = e.target.checked; rebuild(); });
 document.getElementById('anchored').addEventListener('change', e => { state.anchored = e.target.checked; update(); });
@@ -1006,6 +1317,7 @@ chart.addEventListener('mouseleave', () => { hoverV = null; drawChart(); });
 // ---------------------------------------------------------------- trial log + CSV
 const trials = [];
 function configName() {
+  if (state.design === 'twist') return 'twist & tune' + (state.buttresses ? '' : ', no walls') + (state.bracing ? '' : ', no bracing') + (state.coreBracing ? ', damper L=' + state.pendL + ' cm' : ', no damper');
   if (!state.buttresses) return 'core only';
   if (!state.bracing && !state.coreBracing) return 'no bracing';
   if (state.bracing && state.coreBracing) return 'full design';
@@ -1081,17 +1393,17 @@ function updateStlLabels() {
   }
 }
 document.getElementById('btnSTL').onclick = () => {
-  const pct = stlPct(), name = state.design === 'setback' ? 'setback_spire_tower' : 'buttressed_tower';
+  const pct = stlPct(), name = { setback: 'setback_spire_tower', twist: 'twist_tune_tower' }[state.design] || 'buttressed_tower';
   const data = new STLExporter().parse(exportGroup(10 * pct / 100, true), { binary: true });
   download(new Blob([data], { type: 'model/stl' }), `${name}_${Math.round(tower.userData.meta.height * pct / 10)}mm_tall.stl`);
 };
 document.getElementById('btnGLB').onclick = () => {
-  new GLTFExporter().parse(exportGroup(stlPct() / 10000, false), glb => download(new Blob([glb], { type: 'model/gltf-binary' }), state.design === 'setback' ? 'setback_spire_tower.glb' : 'buttressed_tower.glb'),
+  new GLTFExporter().parse(exportGroup(stlPct() / 10000, false), glb => download(new Blob([glb], { type: 'model/gltf-binary' }), ({ setback: 'setback_spire_tower', twist: 'twist_tune_tower' }[state.design] || 'buttressed_tower') + '.glb'),
     err => msg('GLB export failed: ' + err), { binary: true });
 };
 
 // ---------------------------------------------------------------- start
-for (const id of ['tButtress', 'tBracing', 'tCoreBracing']) document.getElementById(id).disabled = state.design === 'setback';
+applyDesign(state.design, true);
 resize();
 rebuild();
 loop();

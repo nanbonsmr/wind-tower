@@ -46,6 +46,7 @@ const configs = [
   { file: 'no_bracing', params: { bracing: false, coreBracing: false } },
   { file: 'core_only', params: { buttresses: false, bracing: false, coreBracing: false } },
   { file: 'setback_spire', params: { design: 'setback', height: 48 } },
+  { file: 'twist_tune', params: { design: 'twist', height: 21.4, base: 10 } },
 ];
 
 // sanity check: every closed part must have positive volume (outward-facing normals)
@@ -63,11 +64,12 @@ const configs = [
 // Variants of one design share the scale of its full version, so they can be compared side by side.
 const PRINT_MAX_MM = 215;
 const heightOf = params => new THREE.Box3().setFromObject(buildTower(THREE, params)).getSize(new THREE.Vector3()).y;
-const fitScale = { buttress: PRINT_MAX_MM / heightOf({}), setback: PRINT_MAX_MM / heightOf({ design: 'setback', height: 48 }) };
+const fitScale = { buttress: PRINT_MAX_MM / heightOf({}), setback: PRINT_MAX_MM / heightOf({ design: 'setback', height: 48 }),
+  twist: PRINT_MAX_MM / heightOf({ design: 'twist', height: 21.4, base: 10 }) };
 for (const f of fs.readdirSync(outDir)) if (f.endsWith('.stl')) fs.rmSync(path.join(outDir, f));
 const stl = new STLExporter();
 for (const c of configs) {
-  const k = fitScale[c.params.design === 'setback' ? 'setback' : 'buttress'];
+  const k = fitScale[c.params.design || 'buttress'];
   const g = wrapped(c.params, k, true);
   const size = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3());
   if (size.z > 220) { console.error(c.file + ' is too tall: ' + size.z.toFixed(1) + ' mm'); process.exit(1); }
@@ -81,4 +83,7 @@ fs.writeFileSync(path.join(outDir, 'tower_full_design.glb'), Buffer.from(glb));
 const glb2 = await new Promise((res, rej) => new GLTFExporter().parse(wrapped({ design: 'setback', height: 48 }, fitScale.setback / 1000, false), res, rej, { binary: true }));
 fs.writeFileSync(path.join(outDir, 'tower_setback_spire.glb'), Buffer.from(glb2));
 console.log('wrote export/tower_setback_spire.glb');
+const glb3 = await new Promise((res, rej) => new GLTFExporter().parse(wrapped({ design: 'twist', height: 21.4, base: 10 }, fitScale.twist / 1000, false), res, rej, { binary: true }));
+fs.writeFileSync(path.join(outDir, 'tower_twist_tune.glb'), Buffer.from(glb3));
+console.log('wrote export/tower_twist_tune.glb');
 console.log('wrote export/tower_full_design.glb (print size, 215 mm tall, in metres; Blender imports it Z-up automatically)');

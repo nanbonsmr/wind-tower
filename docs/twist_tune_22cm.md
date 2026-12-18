@@ -15,7 +15,7 @@ The tower is scaled to **0.4×** (40 %). The base, springs and pendulum are re-c
 | Tower: 9 plates, 2.0 cm apart (level 0 → level 8) | 16.0 cm | 21.2 cm |
 | Top plate thickness (2 mm) | 0.2 cm | **21.4 cm** |
 
-The pendulum hangs *inside* levels 5–8, so it adds no height.
+The pendulum hangs *inside* the top floors, so it adds no height. The simulator's version adds a low roof crown in the style of the reference photo (0.5 cm), which brings the total to **21.9 cm**, still under 22 cm.
 
 ## Floor plates: square version (as in the original doc)
 
@@ -33,7 +33,7 @@ Plates are 2 mm thick, which is easiest to 3D-print (PLA, 0.2 mm layers, 15–20
 | 1 | 2 | 7.2 | 5.6 | 0° | X-braced |
 | 0 | 0 | 5.2 | 5.6 | 0° | bottom plate, on the springs |
 
-Open centres in levels 5–7: cut a hole about 2.4 cm across, so the pendulum can swing ±1 cm without touching.
+Open centres: cut a 2.4 cm hole in each plate that the pendulum thread passes through. For the 2.8 cm pendulum that is only level 7.
 
 ### Columns
 - **Material:** 2 mm bamboo skewers or round toothpicks. The 2.5–3 mm skewers in the original doc are too thick for 4–5.6 cm plates.
@@ -109,13 +109,14 @@ If the tower sways slower than about 2.2 Hz, the needed pendulum won't fit. Stif
 
 - **Weight:** 5–10 % of the swaying tower without base and ballast. For a 30–50 g tower that is **2–4 g**: an M6 nut or two or three small washers.
 - **String:** thin thread, adjustable by about 1 cm.
-- **Damping:** the weight dips into a bottle cap with a few drops of oil or syrup, fixed to level 5.
+- **Damping:** the weight dips into a bottle cap with a few drops of oil or syrup. Fix the cap to the highest plate below the weight; for a 2.8 cm pendulum that is level 6. Raise the cap on a spacer so the weight just dips in.
 
 ## Experiments: what changes at this size
 
 - **Experiment 5 (tuning):** test **1.5 cm, 2.8 cm and 4.5 cm** pendulums instead of 3, 6 and 12 cm.
 - **Release distance:** push the top **1 cm** instead of 2 cm, and time how long the sway takes to fall to **0.2 cm** instead of 0.5 cm.
-- **Vortex sway:** the tower is only about 5 cm wide, so vortices shed four times per second at 1 m/s (f = St·v/D, with St ≈ 0.2). They match a 3 Hz sway at about **0.75 m/s**. Sweep slowly through the **lowest fan speeds**; that is where the twist and the damper should show the biggest difference.
+- **Vortex sway:** the tower is only about 5 cm wide, so vortices shed about 2.6 times per second at 1 m/s (f = St·v/D, with St ≈ 0.13 for a square). They match a 3 Hz sway at about **1.1 m/s** (0.75 m/s if St ≈ 0.2). Sweep slowly through the **lowest fan speeds**; that is where the twist and the damper should show the biggest difference.
+- **Vortices push across the wind.** The springs only let the tower sway front to back, so for the vortex test blow from the **side** (90° to the sway direction). For the push-and-release and steady-wind tests, blow along the sway direction.
 - **Fan position:** aim the fan's centre at about **13 cm above the table**, where the wind's push acts.
 - **Other experiments** stay the same: bracing, ballast, angle, twist (0°, 60° and 120°) and damping.
 
